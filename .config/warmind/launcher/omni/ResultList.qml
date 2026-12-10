@@ -11,7 +11,9 @@ Item {
     required property var bookmarks
     required property var processes
     required property var themes
-    required property var ollamaChat
+    // Live OmniMenu still assigns this. Optional so the repo shell, which
+    // no longer has an Ollama chat object, can instantiate the list.
+    property var ollamaChat: null
 
     property alias list: resultList
 
@@ -240,23 +242,6 @@ Item {
                     if (o.tldrTool.length === 0) return "TLDR COMMAND  ·  TYPE TOOL NAME";
                     if (o.tldrRunning) return "FETCHING TLDR…";
                     return "NO TLDR PAGE";
-                }
-                if (o.generalMode && o.askPicking) {
-                    if (o.chatStatus === "") return "LOADING MODELS…";
-                    if (o.chatStatus !== "ok") return "MODEL LIST FAILED";
-                    return "NO MODELS MATCH";
-                }
-                if (o.llmMode) {
-                    const cmd = o.cmdMode;
-                    if (o.chatPrompt.length === 0)
-                        return cmd ? "$ SHELL TASK  ·  LOCAL AI"
-                                   : "? QUESTION  ·  LOCAL AI";
-                    if (o.chatStatus === "")    return "CHECKING OLLAMA…";
-                    if (o.chatStatus !== "ok")  return "OLLAMA SETUP NEEDED";
-                    if (!o.chatSubmitted)        return cmd ? "↵ TO GENERATE" : "↵ TO ASK";
-                    if (o.chatRunning)           return "STREAMING…";
-                    return cmd ? "READY  ·  EDIT TO REGENERATE"
-                               : "READY  ·  EDIT TO ASK AGAIN";
                 }
                 if (o.clipboardMode) {
                     if (o.clipboardRunning) return "LOADING CLIPBOARD…";
