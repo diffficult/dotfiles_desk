@@ -2731,6 +2731,26 @@ _warmind_update_keyring()
     noun_aliases=()
 }
 
+_warmind_update_mise()
+{
+    last_command="warmind_update_mise"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+
+    must_have_one_flag=()
+    must_have_one_noun=()
+    noun_aliases=()
+}
+
 _warmind_update_orphan-pkgs()
 {
     last_command="warmind_update_orphan-pkgs"
@@ -2842,6 +2862,7 @@ _warmind_update()
     commands+=("confirm")
     commands+=("firmware")
     commands+=("keyring")
+    commands+=("mise")
     commands+=("orphan-pkgs")
     commands+=("perform")
     commands+=("restart")
