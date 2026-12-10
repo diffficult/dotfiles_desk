@@ -162,11 +162,14 @@ const omarchyItems = [
     { title: "Toggle Notifications", icon: "󰂛", category: "Toggle", keywords: "toggle notifications silence mute dnd swaync",                       exec: "swaync-client -t" },
 
     // ----- Capture -----
-    { title: "Screenshot Region",        icon: "󰄀", category: "Capture", keywords: "screenshot region area selection file clipboard grab snip",      exec: "~/.local/bin/hypr_scripts/screenshot-notify.sh region file-clipboard" },
-    { title: "Screenshot Region Copy",   icon: "󰆒", category: "Capture", keywords: "screenshot region area selection clipboard copy grab snip",          exec: "~/.local/bin/hypr_scripts/screenshot-notify.sh region clipboard" },
-    { title: "Screenshot Fullscreen",    icon: "󰹑", category: "Capture", keywords: "screenshot fullscreen full screen file clipboard capture image png", exec: "~/.local/bin/hypr_scripts/screenshot-notify.sh fullscreen file-clipboard" },
-    { title: "Screenshot Fullscreen Copy", icon: "󰅍", category: "Capture", keywords: "screenshot fullscreen full screen clipboard copy capture",         exec: "~/.local/bin/hypr_scripts/screenshot-notify.sh fullscreen clipboard" },
-    { title: "Color Picker",             icon: "󰃉", category: "Capture", keywords: "color picker hex rgb hyprpicker dropper sample eyedropper",         exec: "zsh -c 'pkill hyprpicker || hyprpicker -a'" },
+    // Screenshots run omasnap through the same wrapper the SUPER+S bind uses:
+    // save + clipboard copy + a preview whose Edit button annotates.
+    { title: "Screenshot",               icon: "󰄀", category: "Capture", keywords: "screenshot smart capture region window monitor file clipboard annotate preview", exec: "~/.config/warmind/launcher/bin/warmind-capture-screenshot" },
+    { title: "Screenshot Region",        icon: "󰄀", category: "Capture", keywords: "screenshot region area selection file clipboard grab snip",      exec: "~/.config/warmind/launcher/bin/warmind-capture-screenshot region" },
+    { title: "Screenshot Region Copy",   icon: "󰆒", category: "Capture", keywords: "screenshot region area selection clipboard copy grab snip",          exec: "~/.config/warmind/launcher/bin/warmind-capture-screenshot region copy" },
+    { title: "Screenshot Fullscreen",    icon: "󰹑", category: "Capture", keywords: "screenshot fullscreen full screen file clipboard capture image png", exec: "~/.config/warmind/launcher/bin/warmind-capture-screenshot fullscreen" },
+    { title: "Screenshot Fullscreen Copy", icon: "󰅍", category: "Capture", keywords: "screenshot fullscreen full screen clipboard copy capture",         exec: "~/.config/warmind/launcher/bin/warmind-capture-screenshot fullscreen copy" },
+    { title: "Color Picker",             icon: "󰃉", category: "Capture", keywords: "color picker hex rgb hyprpicker dropper sample eyedropper",         exec: "~/.config/warmind/launcher/bin/warmind-capture-color" },
     { title: "Record Screen Area",        icon: "󰄀", category: "Capture", keywords: "screenrecord record screen area region with system sound audio stop",   exec: "~/.config/warmind/launcher/bin/warmind-capture-screenrecording --with-desktop-audio" },
     { title: "Record Screen Area + Mic",  icon: "󰩉", category: "Capture", keywords: "screenrecord record screen area region microphone mic voice sound",    exec: "~/.config/warmind/launcher/bin/warmind-capture-screenrecording --with-desktop-audio --with-microphone-audio" },
     { title: "Record Fullscreen + Sound", icon: "󰹑", category: "Capture", keywords: "screenrecord record fullscreen full monitor sound desktop audio stop",   exec: "~/.config/warmind/launcher/bin/warmind-capture-screenrecording --fullscreen --with-desktop-audio" },

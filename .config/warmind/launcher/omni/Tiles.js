@@ -27,7 +27,7 @@ var base = [
       action: "qs -c $HOME/.config/warmind/launcher ipc call calendar toggle" },
     { key: "screenshots", keywords: "screenshots shots browse pictures captures images gallery",
       action: "qs -c $HOME/.config/warmind/launcher ipc call screenshots toggle",
-      longAction: "zsh -c 'grim -g \"$(slurp)\" ~/Pictures/screenshot-$(date +%Y%m%d-%H%M%S).png'" },
+      longAction: "~/.config/warmind/launcher/bin/warmind-capture-screenshot" },
     { key: "videos",      keywords: "videos films clips recordings browse gallery library",
       action: "qs -c $HOME/.config/warmind/launcher ipc call videos toggle",
       longAction: "nemo ~/Videos" },

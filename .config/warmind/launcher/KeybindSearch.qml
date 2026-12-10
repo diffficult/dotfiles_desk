@@ -123,8 +123,14 @@ Item {
             if (a.includes("rofi-bluetooth"))           return "Open Bluetooth menu";
             if (a.includes("rofi-power-menu"))          return "Open power menu";
             if (a.includes("hypr-menu"))                return "Open Hypr menu";
-            if (a.includes("screenshot-notify.sh") && a.includes("fullscreen")) return "Screenshot fullscreen";
-            if (a.includes("screenshot-notify.sh") && a.includes("region"))    return "Screenshot region";
+            if (a.includes("warmind-capture-screenshot")) {
+                if (a.includes("--editor")) return "Screenshot (annotate)";
+                if (a.includes("fullscreen") && a.includes("copy")) return "Screenshot fullscreen (copy)";
+                if (a.includes("fullscreen")) return "Screenshot fullscreen";
+                if (a.includes("copy")) return "Screenshot region (copy)";
+                return "Screenshot";
+            }
+            if (a.includes("warmind-capture-color")) return "Pick a color";
             if (a.includes("aerial-hyprlock.sh"))        return "Lock screen";
             if (a.includes("emergency-lock.sh"))        return "Emergency lock";
             if (a.includes("lock-fallback.sh"))         return "Lock screen (fallback)";

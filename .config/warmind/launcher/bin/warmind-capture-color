@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+
+# Pick a colour off the screen and copy it to the clipboard.
+#
+# hyprpicker freezes the display and shows a zoom lens until a pixel is
+# clicked; `-a` puts the value on the clipboard and `-n` announces it, so the
+# result is visible without a terminal. Running this again while the picker is
+# up cancels the pick, which is what the same key does in Omarchy.
+#
+# Arguments are passed to hyprpicker after those two defaults, so
+# `warmind-capture-color -f rgb`, `-l` (lowercase hex) and `-N` (copy the
+# standard colour name) all work.
+
+set -uo pipefail
+
+NOTIFY=$(command -v notify-send 2>/dev/null)
+
+notify() {
+  [[ -n $NOTIFY ]] || return 0
+  "$NOTIFY" --app-name="Color Picker" "$@"
+}
+
+if ! command -v hyprpicker >/dev/null 2>&1; then
+  notify -u critical "Color picker unavailable" "hyprpicker is not installed"
+  exit 1
+fi
+
+# The picker holds a layer surface and the display is frozen while it is up, so
+# a second press has to tear that down instead of stacking another one. `-x`
+# matches the process name exactly, which also cancels the freeze
+# warmind-capture-region starts.
+if pkill -x hyprpicker 2>/dev/null; then
+  exit 0
+fi
+
+exec hyprpicker -a -n "$@"

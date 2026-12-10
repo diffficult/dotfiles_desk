@@ -66,7 +66,10 @@ Item {
     }
 
     function formatLabel(path) {
-        const m = String(path).match(/screenshot-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-\d{2}\.[A-Za-z0-9]+$/);
+        // omasnap writes screenshot-YYYY-MM-DD_HH-MM-SS[-app].png; the older
+        // grim helper wrote Screenshot-region-... and Screenshot-full-.... Both
+        // have to label, or every row in the gallery falls back to a full path.
+        const m = String(path).match(/(?:^|\/)[Ss]creenshot-(?:region-|full-)?(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-\d{2}[^/]*\.[A-Za-z0-9]+$/);
         if (m) return m[1] + " " + m[2] + ":" + m[3];
         const parts = String(path).split("/");
         return parts[parts.length - 1];
@@ -93,7 +96,7 @@ Item {
     }
 
     function captureRegion() {
-        runCommand("~/.local/bin/hypr_scripts/screenshot-notify.sh region file-clipboard");
+        runCommand("~/.config/warmind/launcher/bin/warmind-capture-screenshot");
         controller.close();
     }
 

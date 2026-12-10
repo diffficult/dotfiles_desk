@@ -38,6 +38,29 @@ b.bind("SUPER + SHIFT + B", "exec", launcher .. "/bin/bluetooth-power-toggle.sh"
 b.bind("SUPER + T", "exec", "uwsm app -- qs -c " .. launcher .. " ipc call tactile toggle", {})
 b.bind("SUPER + grave", "exec", launcher .. "/bin/expose-toggle.sh", {})
 
+-- Screenshots run omasnap, the same flow Omarchy's Print Screen runs: the smart
+-- picker, a save plus a clipboard copy, and a preview whose Edit button opens
+-- the annotation editor. The chords are the ones the desktop already had; only
+-- what they run changed. `copy` narrows a capture to the clipboard, `fullscreen`
+-- skips the picker, and `--editor=overlay` annotates before any output.
+hl.unbind("SUPER + S")
+hl.unbind("SUPER + CTRL + S")
+hl.unbind("SUPER + ALT + S")
+hl.unbind("SUPER + SHIFT + S")
+hl.unbind("SUPER + CTRL + SHIFT + S")
+b.bind("SUPER + S", "exec", launcher .. "/bin/warmind-capture-screenshot", {})
+b.bind("SUPER + CTRL + S", "exec", launcher .. "/bin/warmind-capture-screenshot copy", {})
+b.bind("SUPER + ALT + S", "exec", launcher .. "/bin/warmind-capture-screenshot --editor=overlay", {})
+b.bind("SUPER + SHIFT + S", "exec", launcher .. "/bin/warmind-capture-screenshot fullscreen", {})
+b.bind("SUPER + CTRL + SHIFT + S", "exec", launcher .. "/bin/warmind-capture-screenshot fullscreen copy", {})
+
+-- Colour picker. hyprpicker freezes the screen, copies the picked value and
+-- announces it; pressing the chord again cancels the pick. SHIFT + C because
+-- plain SUPER + C is centerwindow in core; no PrintScr key exists on this
+-- keyboard, so nothing here is bound to PRINT.
+hl.unbind("SUPER + SHIFT + C")
+b.bind("SUPER + SHIFT + C", "exec", launcher .. "/bin/warmind-capture-color", {})
+
 b.bind("XF86AudioRaiseVolume", "exec", launcher .. "/bin/warmind-audio-key.sh raise", repeat_locked)
 b.bind("XF86AudioLowerVolume", "exec", launcher .. "/bin/warmind-audio-key.sh lower", repeat_locked)
 b.bind("XF86AudioMute", "exec", launcher .. "/bin/warmind-audio-key.sh mute", repeat_locked)

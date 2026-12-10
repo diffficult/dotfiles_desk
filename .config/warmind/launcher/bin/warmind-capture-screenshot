@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+
+# Take a screenshot with omasnap, the flow Omarchy's Print Screen runs.
+#
+#   [smart|region|windows|fullscreen|scroll] [copy|save]
+#
+# No arguments is the smart picker: drag for a freeform region, click a window
+# to crop it, or click open space for the whole focused monitor. The capture is
+# saved and copied to the clipboard, and omasnap shows a preview with Pin, Edit,
+# Copy and drag-out controls. `copy` and `save` narrow the output the way
+# Omarchy's wrapper does; every argument not consumed here is passed to omasnap
+# unchanged, so `--editor=overlay`, `--editor=window`, `--file <path>` and
+# `--clipboard` all work.
+#
+# Env:
+#   WARMIND_SCREENSHOT_DIR  where saved shots land (default ~/Pictures/Screenshots)
+#   OMASNAP_SCREENSHOT_DIR  omasnap's own override, honoured as-is and winning
+#                           over WARMIND_SCREENSHOT_DIR
+#   OMASNAP_OCR_LANGS       passed through to omasnap's OCR
+#
+# Ported from omarchy-capture-screenshot. That wrapper always adds --notify,
+# which needs an omarchy-notification-send that takes --action. A plain
+# Hyprland desktop has notify-send only, and --notify without that helper
+# suppresses omasnap's preview without putting anything in its place (checked
+# against omasnap 1.25.0), so it is asked for only when the helper is there.
+
+set -uo pipefail
+
+NOTIFY=$(command -v notify-send 2>/dev/null)
+
+notify() {
+  [[ -n $NOTIFY ]] || return 0
+  "$NOTIFY" --app-name="Screenshot" "$@"
+}
+
+if ! command -v omasnap >/dev/null 2>&1; then
+  notify -u critical "Screenshots unavailable" "omasnap is not installed"
+  exit 1
+fi
+
+# omasnap creates the directory on the first save, so a missing one is not an
+# error here and an unwritable one is its failure to report.
+if [[ -z ${OMASNAP_SCREENSHOT_DIR:-} && -n ${WARMIND_SCREENSHOT_DIR:-} ]]; then
+  export OMASNAP_SCREENSHOT_DIR="$WARMIND_SCREENSHOT_DIR"
+fi
+
+omasnap_args=()
+
+if command -v omarchy-notification-send >/dev/null 2>&1 &&
+  omarchy-notification-send --help 2>&1 | grep -q -- '--action'; then
+  omasnap_args+=(--notify)
+fi
+
+for arg in "$@"; do
+  case "$arg" in
+  copy) omasnap_args+=(--copy) ;;
+  save) omasnap_args+=(--save) ;;
+  *) omasnap_args+=("$arg") ;;
+  esac
+done
+
+exec omasnap "${omasnap_args[@]}"
