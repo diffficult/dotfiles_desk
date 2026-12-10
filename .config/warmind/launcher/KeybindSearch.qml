@@ -135,8 +135,8 @@ Item {
             if (a.includes("enter-submap resize"))       return "Enter resize submap";
             if (a.includes("show-cheatsheet.sh"))       return "Show keybinding cheatsheet";
             if (a.includes("screenrecord-menu.sh"))      return "Open screen recording menu";
-            if (a.includes("voxtype record toggle"))    return "Toggle voice typing";
-            if (a.includes("voxtype record cancel"))     return "Cancel voice typing";
+            if (a.includes("hex-dictate toggle"))        return "Toggle voice typing";
+            if (a.includes("hex-dictate cancel"))        return "Cancel voice typing";
             if (a.includes("skwd wall toggle"))          return "Toggle wallpaper";
             if (a.includes("footclient") && a.includes("clipse")) return "Open clipboard history";
             if (a.includes("footclient"))                return "Open terminal";
