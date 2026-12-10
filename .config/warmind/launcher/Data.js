@@ -9,6 +9,10 @@ const procCategory = "Processes";
 const themeCategory = "Themes";
 const clipboardCategory = "Clipboard";
 
+// nf-md-gauge_low. Usage rows pair this with a Warmind Icons `mark`
+// because JetBrainsMono Nerd Font already owns U+E005/U+E006.
+const usageIcon = "\uDB82\uDC75";
+
 // fd already respects .gitignore, the global ignore file, and skips
 // hidden files by default. These excludes catch build dirs that
 // aren't always gitignored.
@@ -81,7 +85,7 @@ const categoryNav = [
     { title: "Capture", icon: "󰄀", category: "Browse", isCategory: true, target: "Capture",     keywords: "capture screenshot screenrecord ocr text extraction color picker" },
         { title: "Cams",    icon: "󰄄", category: "Browse", isCategory: true, target: "Cams",      keywords: "cameras cams nvr security monitor feeds rtsp surveillance video" },
     { title: "Learn",   icon: "󰂺", category: "Browse", isCategory: true, target: "Learn",       keywords: "learn docs manual help keybindings wiki cheatsheet" },
-    { title: "Usage",   icon: "󰥔", category: "Browse", isCategory: true, target: "Usage",       keywords: "usage tokens credits billing ai llm models opencode grok openai chatgpt codex anthropic claude quota cost stats" },
+    { title: "Usage",   icon: usageIcon, category: "Browse", isCategory: true, target: "Usage",       keywords: "usage tokens credits billing ai llm models opencode grok openai chatgpt codex anthropic claude quota cost stats" },
     { title: "Processes", icon: "󰍛", category: "Browse", isCategory: true, target: procCategory,  keywords: "processes process kill task manager ps top htop activity cpu memory" },
     // { title: "Themes",    icon: "󰸌", category: "Browse", isCategory: true, target: themeCategory, keywords: "themes theme palette color swatch switcher dark light apply" },
     // Stage 2 — new search modes
@@ -115,10 +119,10 @@ const omarchyItems = [
 
     // ----- Usage -----
     // AI/account usage panels. Future: Claude, etc.
-    { title: "OpenCode Usage",    icon: "󰚩", category: "Usage", keywords: "opencode usage tokens models ai llm sessions stats anthropic openai claude",              exec: "qs -c $HOME/.config/warmind/launcher ipc call opencode-usage open" },
-    { title: "Grok Usage",        icon: "󰚩", category: "Usage", keywords: "grok usage credits billing xai build account period weekly quota cost",                   exec: "qs -c $HOME/.config/warmind/launcher ipc call grok-usage open" },
-    { title: "Codex Usage",       icon: "󰚩", category: "Usage", keywords: "codex usage openai chatgpt tokens rate limit daily weekly plan plus pro quota credits",   exec: "qs -c $HOME/.config/warmind/launcher ipc call codex-usage open" },
-    { title: "Local AI",          icon: "󰚩", category: "Usage", keywords: "local ai llm gpu model recipe inference sglang vllm llama",                             exec: "qs -c $HOME/.config/warmind/launcher ipc call local-ai open" },
+    { title: "OpenCode Usage",    icon: usageIcon, mark: "\uE01E", category: "Usage", keywords: "opencode usage tokens models ai llm sessions stats anthropic openai claude",              exec: "qs -c $HOME/.config/warmind/launcher ipc call opencode-usage open" },
+    { title: "Grok Usage",        icon: usageIcon, mark: "\uE005", category: "Usage", keywords: "grok usage credits billing xai build account period weekly quota cost",                   exec: "qs -c $HOME/.config/warmind/launcher ipc call grok-usage open" },
+    { title: "Codex Usage",       icon: usageIcon, mark: "\uE006", category: "Usage", keywords: "codex usage openai chatgpt tokens rate limit daily weekly plan plus pro quota credits",   exec: "qs -c $HOME/.config/warmind/launcher ipc call codex-usage open" },
+    { title: "Local AI",          icon: usageIcon, category: "Usage", keywords: "local ai llm gpu model recipe inference sglang vllm llama",                             exec: "qs -c $HOME/.config/warmind/launcher ipc call local-ai open" },
 
     // ----- Style -----
     { title: "Round Corners",    icon: "󰘇", category: "Style", keywords: "corners radius round soft rounded border edge shape popup",        exec: "qs -c $HOME/.config/warmind/launcher ipc call corners round" },

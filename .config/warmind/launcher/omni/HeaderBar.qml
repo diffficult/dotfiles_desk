@@ -11,7 +11,7 @@ Item {
     property var bookmarks: null
 
     width: parent ? parent.width : 0
-    height: Math.max(34, title.implicitHeight + 6)
+    height: Math.max(34, title.height + 6)
 
     function countApps(items) {
         let n = 0;
@@ -31,12 +31,25 @@ Item {
     }
 
     Text {
-        id: title
+        id: mark
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        text: "\uE015" // warmind
+        color: header.omni.ink
+        font.family: "Warmind Icons"
+        font.pixelSize: 21 * header.omni.fontScale
+    }
+
+    Text {
+        id: title
+        anchors.left: mark.right
+        anchors.leftMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        height: Math.max(implicitHeight, mark.implicitHeight)
+        verticalAlignment: Text.AlignVCenter
         text: header.omni.categoryFilter === ""
-              ? ""
-              : "  ›  " + header.omni.sectionIcon + "  " + header.omni.categoryFilter.toUpperCase()
+              ? ""
+              : "›  " + header.omni.sectionIcon + "  " + header.omni.categoryFilter.toUpperCase()
         color: header.omni.ink
         font.family: header.omni.mono
         font.pixelSize: 21 * header.omni.fontScale
@@ -123,6 +136,6 @@ Item {
         font.pixelSize: 13 * header.omni.fontScale
         font.letterSpacing: 2
         horizontalAlignment: Text.AlignRight
-        width: Math.max(0, parent.width - title.width - 18)
+        width: Math.max(0, parent.width - title.x - title.width - 18)
     }
 }

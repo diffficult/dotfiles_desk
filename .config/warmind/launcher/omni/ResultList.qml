@@ -68,20 +68,62 @@ Item {
                 readonly property int appSize: rl.omni.listAppIconSize
                 readonly property int visibleBox: Math.max(rl.omni.showListGlyphs ? glyphSize : 0,
                                                            rl.omni.showListAppIcons ? appSize : 0)
-                width: visibleBox > 0 ? visibleBox + 4 : 0
-                height: visibleBox > 0 ? visibleBox + 4 : 0
-
                 readonly property string iconUrl: rl.omni.resolveIconUrl(row.modelData.rawIcon, row.modelData.resolvedIcon)
                 readonly property bool hasImageIcon: rl.omni.showListAppIcons && appImg.status === Image.Ready && iconUrl !== ""
+                // Brand mark is a second glyph from Warmind Icons. It must not
+                // share the mono Text: that font owns U+E005/U+E006 already.
+                // The two fonts do not share a line box, so verticalCenter
+                // drops the mark. Place it on the gauge baseline and close
+                // the gap from ink edge to ink edge, not from advance width.
+                readonly property string mark: row.modelData.mark || ""
+                readonly property bool dualGlyph: mark !== "" && rl.omni.showListGlyphs && !hasImageIcon
+                readonly property int glyphPx: Math.round(glyphSize * rl.omni.fontScale)
+                readonly property int singleSlot: visibleBox > 0 ? visibleBox + 4 : 0
+                readonly property int pairGap: 4
+                readonly property rect gaugeInk: gaugeMetrics.tightBoundingRect(glyphText.text)
+                readonly property rect markInk: markMetrics.tightBoundingRect(mark)
+                readonly property real gaugeX: dualGlyph
+                        ? Math.max(0, (singleSlot - glyphText.width) / 2)
+                        : (width - glyphText.width) / 2
+                readonly property real markX: dualGlyph
+                        ? gaugeX + gaugeInk.x + gaugeInk.width + pairGap - markInk.x
+                        : 0
+                readonly property real pairInkRight: markX + markInk.x + markInk.width
+                width: visibleBox <= 0 ? 0 : (dualGlyph ? Math.ceil(pairInkRight) + 2 : singleSlot)
+                height: visibleBox > 0 ? visibleBox + 4 : 0
                 readonly property color tint: row.isSelected ? rl.omni.seal : rl.omni.inkDeep
 
+                FontMetrics {
+                    id: gaugeMetrics
+                    font: glyphText.font
+                }
+                FontMetrics {
+                    id: markMetrics
+                    font: markText.font
+                }
+
                 Text {
-                    anchors.centerIn: parent
+                    id: glyphText
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: iconText.gaugeX
                     visible: rl.omni.showListGlyphs && !iconText.hasImageIcon
                     text: row.modelData.icon || "·"
                     color: iconText.tint
                     font.family: rl.omni.mono
-                    font.pixelSize: rl.omni.listGlyphSize * rl.omni.fontScale
+                    font.pixelSize: iconText.glyphPx
+                }
+
+                Text {
+                    id: markText
+                    visible: iconText.dualGlyph
+                    x: iconText.markX
+                    y: glyphText.y + glyphText.baselineOffset - baselineOffset
+                         + ((iconText.gaugeInk.y + iconText.gaugeInk.height / 2)
+                            - (iconText.markInk.y + iconText.markInk.height / 2))
+                    text: iconText.mark
+                    color: iconText.tint
+                    font.family: "Warmind Icons"
+                    font.pixelSize: iconText.glyphPx
                 }
 
                 Image {
