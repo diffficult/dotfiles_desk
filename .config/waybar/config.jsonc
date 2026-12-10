@@ -6,8 +6,8 @@
       "modules/workspaces.jsonc",
       "modules/swaync.jsonc",
       "modules/submap.jsonc",
-      "modules/screen-recording.jsonc",
-      "modules/warmind-calendar.jsonc"
+      "modules/warmind-calendar.jsonc",
+      "modules/ds4-battery.jsonc"
     ],
     "layer": "top",
     "margin-left": 10,
@@ -19,7 +19,7 @@
     ],
     "modules-left": [
       "hyprland/submap",
-      "custom/screen-recording"
+      "custom/ds4-battery"
     ],
     "modules-right": [
       "custom/notification",

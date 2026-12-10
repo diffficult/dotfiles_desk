@@ -1,0 +1,10 @@
+{
+  "custom/ds4-battery": {
+    "exec": "~/.config/waybar/scripts/ds4-battery.sh",
+    "return-type": "json",
+    "interval": 30,
+    "signal": 9,
+    "hide-empty-text": true,
+    "format": "{}"
+  }
+}

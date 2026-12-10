@@ -65,6 +65,24 @@ window#waybar {
     padding: 0 10px;
 }
 
+/* Controller battery: Catppuccin Mocha accents. Level decides the hue, so the
+   module reads as a battery gauge instead of one fixed colour: green while there
+   is plenty, yellow in the middle, peach when it matters, red for the last 10 %.
+   Charging takes sky (distinct from "high" so a charging 80 % does not look idle).
+   Values come from colors.css, which is already Mocha; no new palette here. */
+#custom-ds4-battery {
+  margin: 0 10px;
+  color: @green;
+}
+
+#custom-ds4-battery.high { color: @green; }
+#custom-ds4-battery.medium { color: @yellow; }
+#custom-ds4-battery.low { color: @peach; }
+#custom-ds4-battery.critical { color: @red; }
+#custom-ds4-battery.charging { color: @sky; }
+#custom-ds4-battery.full { color: @teal; }
+#custom-ds4-battery.error { color: @red; }
+
 #custom-screen-recording {
   min-width: 12px;
   margin-left: 5px;
