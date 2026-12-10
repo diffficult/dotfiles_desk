@@ -1,7 +1,12 @@
 [Unit]
 Description=Switch hypridle config based on time of day
 After=graphical-session.target hypridle.service
-Requires=graphical-session.target
+# Do NOT add Requires=graphical-session.target here: this unit is started by
+# hypridle-switch.timer (including OnBootSec=30sec and Persistent=true), so a
+# Requires would PULL the graphical session target up with no compositor,
+# racing uwsm at login. uwsm then aborts with "A compositor or graphical-session*
+# target is already active!" and the user is bounced back to SDDM.
+# The script is a no-op without a session; ordering via After= is all we need.
 
 [Service]
 Type=oneshot
