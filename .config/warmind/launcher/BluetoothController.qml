@@ -184,6 +184,15 @@ Item {
             + "   paired=$(printf '%s\n' \"$info\" | awk -F': ' '/^[[:space:]]*Paired:/{print ($2==\"yes\")?1:0; exit}');"
             + "   trusted=$(printf '%s\n' \"$info\" | awk -F': ' '/^[[:space:]]*Trusted:/{print ($2==\"yes\")?1:0; exit}');"
             + "   batt=$(printf '%s\n' \"$info\" | awk -F'[()]' '/Battery Percentage/{print $2; exit}' | tr -d '% ');"
+            // hid-playstation can expose a per-controller battery even when BlueZ does not.
+            + "   if [[ $conn == 1 && -z $batt && $mac =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]]; then"
+            + "     for addr in \"${mac,,}\" \"${mac^^}\"; do"
+            + "       file=/sys/class/power_supply/ps-controller-battery-$addr/capacity;"
+            + "       if read -r level 2>/dev/null < \"$file\" && [[ $level =~ ^([0-9]|[1-9][0-9]|100)$ ]]; then"
+            + "         batt=$level; break;"
+            + "       fi;"
+            + "     done;"
+            + "   fi;"
             + "   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \"$mac\" \"${name:-$mac}\" \"${conn:-0}\" \"${paired:-0}\" \"${trusted:-0}\" \"${batt:-}\" \"${icon:-}\";"
             + " done"]
         stdout: StdioCollector {
