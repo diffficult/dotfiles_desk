@@ -220,7 +220,7 @@ Item {
         root.view = "unlocking"
         root.items = []
         waitingForPinentryTimer.restart()
-        decryptProc.command = ["zsh", "-c", "pass show " + JSON.stringify(item.entryPath) + " 2>&1"]
+        decryptProc.command = ["pass", "show", "--", item.entryPath]
         decryptProc.running = false
         decryptProc.running = true
     }
@@ -486,59 +486,50 @@ Item {
         for (var i = 0; i < words.length; i++) {
             var w = words[i]
             var val = ""
-            if      (w === ":tab")   parts.push("wtype -P Tab -p Tab")
-            else if (w === ":space") parts.push("wtype ' '")
-            else if (w === ":enter") parts.push("wtype -P Return -p Return")
-            else if (w === ":delay") parts.push("sleep 1")
+            if      (w === ":tab")   parts.push(["wtype", "-P", "Tab", "-p", "Tab"])
+            else if (w === ":space") parts.push(" ")
+            else if (w === ":enter") parts.push(["wtype", "-P", "Return", "-p", "Return"])
+            else if (w === ":delay") parts.push(["sleep", "1"])
             else if (w === "pass" || w === "password")
-                parts.push("wtype -d 12 -- " + JSON.stringify(root.currentPassword))
+                parts.push(root.currentPassword)
             else if (w === "user" || w === root.usernameField)
-                parts.push("wtype -d 12 -- " + JSON.stringify(root.currentUsername))
+                parts.push(root.currentUsername)
             else {
                 val = root.currentFields[w] || ""
-                if (val) parts.push("wtype -d 12 -- " + JSON.stringify(val))
+                if (typeof val === "string" && val) parts.push(val)
             }
         }
 
-        if (parts.length === 0) return
-
-        itemActivated({})
-        autotypeTimer.cmd = parts.join(" && ")
-        autotypeTimer.start()
+        _queueTyping(parts, true)
     }
 
     function _doCopyPass() {
-        miscProc.command = ["wl-copy", "--", root.currentPassword]
-        miscProc.running = false
-        miscProc.running = true
-        root.status = "copied"
-        clearStatusTimer.restart()
-        itemActivated({})
+        _doCopyField(root.currentPassword)
     }
 
     function _doTypePass() {
-        var value = root.currentPassword
-        root.status = "typed"
-        clearStatusTimer.restart()
-        autotypeTimer.cmd = "wtype -d 12 -- " + JSON.stringify(value)
-        itemActivated({})
-        autotypeTimer.start()
+        _doTypeText(root.currentPassword, true)
     }
 
     function _doCopyField(value) {
-        miscProc.command = ["wl-copy", "--", value]
-        miscProc.running = false
-        miscProc.running = true
+        if (copyProc.running) return
+        copyProc.input = value
+        copyProc.stdinEnabled = true
+        copyProc.running = true
         root.status = "copied"
         clearStatusTimer.restart()
         itemActivated({})
     }
 
     function _doTypeText(value, close) {
-        var snapshot = value
+        _queueTyping([value], close)
+    }
+
+    function _queueTyping(parts, close) {
+        if (!parts.length || typeProc.running || autotypeTimer.running) return
         root.status = "typed"
         clearStatusTimer.restart()
-        autotypeTimer.cmd = "wtype -d 12 -- " + JSON.stringify(snapshot)
+        autotypeTimer.pending = parts
         if (close) itemActivated({})
         autotypeTimer.start()
     }
@@ -551,31 +542,69 @@ Item {
     }
 
     function _doCopyOtp() {
-        miscProc.command = ["zsh", "-c",
-            "pass otp " + JSON.stringify(root.currentEntry)
-            + " | tr -d '\\n' | wl-copy"]
-        miscProc.running = false
-        miscProc.running = true
-        root.status = "copied"
-        clearStatusTimer.restart()
-        itemActivated({})
+        if (otpProc.running) return
+        otpProc.command = ["pass", "otp", root.currentEntry]
+        otpProc.running = true
     }
 
     Process { id: miscProc }
 
+    Process {
+        id: otpProc
+        stdout: StdioCollector { id: otpOutput }
+        onExited: code => {
+            const value = otpOutput.text.trim()
+            if (code === 0 && value && root.view === "overview" && otpProc.command[2] === root.currentEntry)
+                root._doCopyField(value)
+        }
+    }
+
+    Process {
+        id: copyProc
+        property string input: ""
+        command: ["wl-copy"]
+        onStarted: {
+            write(input)
+            input = ""
+            stdinEnabled = false
+        }
+        onExited: input = ""
+    }
+
     Timer {
         id: autotypeTimer
-        property string cmd: ""
+        // Strings are literal stdin; only fixed key and delay steps supply argv.
+        property var pending: []
         interval: 700
         repeat: false
-        onTriggered: {
-            typeProc.command = ["zsh", "-c", cmd]
-            typeProc.running = false
+        onTriggered: nextStep()
+
+        function nextStep() {
+            if (!pending.length) return
+            const step = pending.shift()
+            typeProc.stdinEnabled = typeof step === "string"
+            typeProc.input = typeProc.stdinEnabled ? step : ""
+            typeProc.command = typeProc.stdinEnabled ? ["wtype", "-d", "12", "-"] : step
             typeProc.running = true
         }
     }
 
-    Process { id: typeProc }
+    Process {
+        id: typeProc
+        property string input: ""
+        onStarted: {
+            if (stdinEnabled) {
+                write(input)
+                input = ""
+                stdinEnabled = false
+            }
+        }
+        onExited: code => {
+            input = ""
+            if (code !== 0) autotypeTimer.pending = []
+            else Qt.callLater(autotypeTimer.nextStep)
+        }
+    }
 
     Timer {
         id: waitingForPinentryTimer
