@@ -65,7 +65,7 @@ if [ "$active" -gt 0 ]; then
     # a stale client, a compositor that is wedged -- this loop spins forever at
     # 10 Hz and the user gets no feedback and no way back. Give it a deadline.
     close_deadline=$(( $(date +%s) + WAIT_TOTAL_BUDGET ))
-    while hyprctl clients -j | jq -r '.[].title' | grep -q "^${CAM_PREFIX}"; do
+    while hyprctl clients -j | jq -r '.[].title' | grep "^${CAM_PREFIX}" >/dev/null; do
         if [ "$(date +%s)" -ge "$close_deadline" ]; then
             echo "Error: a '${CAM_PREFIX}' window is still open after ${WAIT_TOTAL_BUDGET}s; giving up." >&2
             exit 1

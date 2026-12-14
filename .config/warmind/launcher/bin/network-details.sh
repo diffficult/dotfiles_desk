@@ -22,7 +22,7 @@ LINK_STATUS=$(ip link show "$INTERFACE" | awk '/state/ {print $9; exit}')
 STATUS_TEXT=$([[ "$LINK_STATUS" == "UP" ]] && echo "Online" || echo "Link Down")
 
 VPN_ACTIVE=false
-if ip link show | grep -qE '(tun|tap|wg|ppp)'; then
+if ip link show | grep -E '(tun|tap|wg|ppp)' >/dev/null; then
   VPN_ACTIVE=true
 fi
 

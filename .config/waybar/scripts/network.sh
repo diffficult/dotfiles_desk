@@ -72,7 +72,7 @@ fi
 # line of `ip link show`, so it also fired on an altname, alias, master name or
 # `link/...` type field that merely contained those letters.
 VPN_ACTIVE=false
-if ip link show | grep -qE "^[[:space:]]*[0-9]+:[[:space:]]+(tun|tap|wg|ppp)[0-9]*(@[^:]*)?:"; then
+if ip link show | grep -E "^[[:space:]]*[0-9]+:[[:space:]]+(tun|tap|wg|ppp)[0-9]*(@[^:]*)?:" >/dev/null; then
     VPN_ACTIVE=true
 fi
 

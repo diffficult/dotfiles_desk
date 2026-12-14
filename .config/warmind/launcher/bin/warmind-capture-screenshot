@@ -47,7 +47,7 @@ fi
 omasnap_args=()
 
 if command -v omarchy-notification-send >/dev/null 2>&1 &&
-  omarchy-notification-send --help 2>&1 | grep -q -- '--action'; then
+  omarchy-notification-send --help 2>&1 | grep -- '--action' >/dev/null; then
   omasnap_args+=(--notify)
 fi
 
