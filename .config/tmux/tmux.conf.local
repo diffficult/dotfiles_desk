@@ -506,15 +506,12 @@ set -g @plugin 'tmux-plugins/tmux-resurrect'
 set -g @plugin 'tmux-plugins/tmux-continuum'
 #set -g @continuum-restore 'on'
 set -g @plugin 'sainnhe/tmux-fzf'
-set -g @plugin 'omerxx/tmux-sessionx'
 set -g @plugin 'fcsonline/tmux-thumbs'
 set -g @plugin 'roosta/tmux-fuzzback'
 set -g @plugin 'schasse/tmux-jump'
 set -g @jump-key 'g'
 
-set -g @plugin 'omerxx/tmux-floax'
-
-# -- tpm tmux-sessionx config ------
+# -- tmux-sessionx config ------
 
 set -g @fuzzback-bind S
 set -g @fuzzback-hide-preview 1
@@ -603,6 +600,13 @@ set -g @floax-session-name 'scratch'
 set -g @floax-title 'floax'
 set -g @floax-border-color "$tmux_conf_theme_colour_10"
 set -g @floax-text-color "$tmux_conf_theme_colour_4"
+
+# Keep both omerxx plugins outside TPM after the SessionX PR #229 incident.
+# Review upstream changes before replacing either snapshot or changing its path.
+# omerxx/tmux-sessionx @ c9aaa1d309791871b5e8c1f9bfb91ecc5fa7da3a
+run-shell '~/.config/tmux/pinned/tmux-sessionx-c9aaa1d/sessionx.tmux'
+# omerxx/tmux-floax @ 133f526793d90d2caa323c47687dd5544a2c704b
+run-shell '~/.config/tmux/pinned/tmux-floax-133f526/floax.tmux'
 
 # -- custom variables ----------------------------------------------------------
 
