@@ -78,6 +78,7 @@
       "class<antigravity>": "<span font_desc='JetBrainsMono Nerd Font 16'>󰲇 </span>",
       "class<dev.zed.Zed>": "<span font_desc='JetBrainsMono Nerd Font 16'>🧠</span>",
       "class<opencode-rune>": "<span font_desc='Warmind Icons 16'>\uE01E</span>",
+      "class<ai\\.opencode\\.desktop\\.dev>": "<span font_desc='Warmind Icons 16'>\uE01E</span>",
       "class<ai\\.opencode\\.desktop>": "<span font_desc='Warmind Icons 16'>\uE01C</span>",
       "class<anomaly\\.hex>": "<span font_desc='Warmind Icons 16'>\uE01F</span>",
       "class<nvim>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
