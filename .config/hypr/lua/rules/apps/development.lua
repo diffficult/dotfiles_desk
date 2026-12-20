@@ -47,6 +47,17 @@ hl.window_rule({
 })
 
 hl.window_rule({
+  name = "development-opencode-dev-workspace-4-fixed",
+  match = {
+    class = "^ai\\.opencode\\.desktop\\.dev$",
+  },
+  workspace = 4,
+  float = true,
+  size = "1258 1373",
+  move = "1282 47",
+})
+
+hl.window_rule({
   name = "development-claude-float-center",
   match = {
     initial_class = "^(Claude)$",
