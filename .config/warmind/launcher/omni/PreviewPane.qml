@@ -3,9 +3,9 @@ import "../Data.js" as Data
 import "Format.js" as Fmt
 
 // Right-side preview pane. Shown when one of the preview-bearing modes
-// (file, gh, proc, theme, tldr, chat) is active. Surfaces a header
+// (file, gh, proc, theme, tldr) is active. Surfaces a header
 // (name + path/status), a hairline, and then a mode-specific body:
-// image / text / meta / tldr-RichText / chat-RichText / readme /
+// image / text / meta / tldr-RichText / readme /
 // process detail / theme swatches.
 //
 // The flickable + text edits are aliased so the OmniMenu key handler
@@ -14,16 +14,11 @@ Item {
     id: pp
 
     required property var omni
-    required property var ollamaChat
-    property var askChat: null
 
     property alias tldrFlickable: tldrPreviewScroll
-    property alias chatFlickable: chatPreviewScroll
     property alias keybindFlickable: keybindPreviewScroll
     property alias tldrEdit:      tldrPreviewEdit
-    property alias chatEdit:      chatPreviewEdit
     property alias keybindEdit:   keybindPreviewEdit
-    property alias chatPlain:     chatPlainShadow
 
     Text {
         id: previewName
@@ -36,7 +31,6 @@ Item {
             if (o.tldrMode) return o.tldrTool;
             if (o.keybindMode) return "Keybindings";
             if (o.clipboardMode) return it ? it.title : "Clipboard";
-            if (o.llmMode) return o.chatModel;
             if (o.ghMode) return o.previewRepo;
             if (o.procMode) return it ? it.title : "";
             if (o.themeMode) return it ? it.title : "";
@@ -69,41 +63,6 @@ Item {
                 if (o.clipboardMode) return it
                     ? ((it.recorded || "clipse history") + "  ·  ↵ restores to clipboard")
                     : "";
-            if (o.llmMode) {
-                const cmd = o.cmdMode;
-                const general = o.generalMode;
-                const notice = general && pp.askChat ? pp.askChat.transientNotice : pp.ollamaChat.transientNotice;
-                if (general && o.askPhase === "ask" && o.chatPrompt.length === 0)
-                    return "type the question  ·  " + (o.askProvider || "model");
-                if (o.chatPrompt.length === 0)
-                    return cmd ? "describe a shell task after $"
-                               : (general ? "type a question after ?"
-                                          : "type a Linux / CLI question after #");
-                if (o.chatStatus === "")    return "probing llm endpoint…";
-                if (o.chatStatus === "no-daemon") return "remote llm unreachable: 10.0.10.100:8084";
-                if (o.chatStatus === "no-model")  return "remote llm missing " + o.chatModel;
-                if (!o.chatSubmitted)
-                    return cmd ? "↵ to generate  ·  remote llm"
-                               : (general ? ("↵ to ask  ·  " + (o.askProvider || "model"))
-                                          : "↵ to ask Linux/CLI  ·  remote llm");
-                if (o.chatRunning)
-                    return "generating  ·  Esc cancels";
-                if (notice !== "")
-                    return notice;
-                if (o.chatRequestError === "timeout")
-                    return "request timed out  ·  edit and ↵ to retry";
-                if (o.chatRequestError === "failed")
-                    return "request failed  ·  edit and ↵ to retry";
-                if (o.chatRequestError === "cancelled")
-                    return "generation cancelled  ·  edit and ↵ to retry";
-                return cmd
-                    ? (o.chatInvalidCommand
-                        ? "model did not return a fenced command  ·  ↵ to regenerate"
-                        : (pp.ollamaChat.canCopyCommand()
-                            ? "↵ copy command  ·  edit task and ↵ to regenerate"
-                            : "edit task and ↵ to regenerate"))
-                    : "↵ done  ·  edit prompt and ↵ to ask again";
-            }
             if (o.ghMode) return o.previewRepoUrl;
             if (o.procMode) return it ? ("pid " + (it.pid || "") + "  ·  ↵ kills (SIGTERM)") : "";
             if (o.themeMode) return it
@@ -161,25 +120,6 @@ Item {
                             ? "LOADING HISTORY…"
                             : (o.query.length === 0 ? "NO TEXT ENTRIES" : "NO CLIPBOARD MATCH");
                     }
-                if (o.llmMode) {
-                    const notice = o.generalMode && pp.askChat ? pp.askChat.transientNotice : pp.ollamaChat.transientNotice;
-                    if (o.generalMode && o.askPhase === "ask" && o.chatPrompt.length === 0)
-                        return "TYPE THE QUESTION";
-                    if (o.chatPrompt.length === 0)
-                        return o.cmdMode ? "DESCRIBE A SHELL TASK"
-                             : (o.generalMode ? "TYPE A QUESTION"
-                                              : "TYPE A LINUX / CLI QUESTION");
-                    if (o.chatStatus === "") return "CHECKING…";
-                    if (o.chatRequestError === "timeout") return "TIMED OUT";
-                    if (o.chatRequestError === "failed") return "REQUEST FAILED";
-                    if (o.chatRequestError === "cancelled") return "CANCELLED";
-                    if (!o.chatSubmitted)
-                        return o.cmdMode ? "PRESS ENTER TO GENERATE"
-                                         : "PRESS ENTER TO ASK";
-                    if (o.cmdMode && o.chatInvalidCommand) return "INVALID COMMAND SHAPE";
-                    if (notice !== "") return notice.toUpperCase();
-                    return o.chatRunning ? "GENERATING…" : "DONE";
-                }
                 if (o.ghMode)    return "SELECT A REPO";
                 if (o.procMode)  return "SELECT A PROCESS";
                 if (o.themeMode) return "SELECT A THEME";
@@ -449,133 +389,6 @@ Item {
                     readonly property real thumbHeight: Math.max(36, keybindScrollBar.height * ratio)
                     readonly property real travel: Math.max(0, keybindScrollBar.height - thumbHeight)
                     readonly property real progress: keybindPreviewScroll.contentY / maxContentY
-                    x: 0
-                    y: travel * progress
-                    width: parent.width
-                    height: thumbHeight
-                    radius: 3
-                    color: pp.omni.indigo
-                    opacity: 0.85
-                }
-            }
-        }
-
-        // Chat preview - same scroll/select/copy shape as the tldr
-        // one above. Shows the setup hint text when status is not
-        // "ok", otherwise shows the streamed response. Auto-scrolls
-        // to the bottom while running so the user sees the latest
-        // tokens.
-        Flickable {
-            id: chatPreviewScroll
-            anchors.fill: parent
-            visible: pp.omni.llmMode && pp.omni.previewHasContent
-            contentWidth: width
-            contentHeight: chatPreviewEdit.implicitHeight
-            clip: true
-            interactive: false
-            boundsBehavior: Flickable.StopAtBounds
-
-            Connections {
-                target: pp.omni
-                function onChatPreviewChanged() {
-                    if (pp.omni.chatRunning) {
-                        const max = Math.max(0, chatPreviewScroll.contentHeight - chatPreviewScroll.height);
-                        chatPreviewScroll.contentY = max;
-                    }
-                }
-            }
-            // Reset scroll only on *new submissions* - listening to
-            // the signal (not the submitted property) avoids
-            // resetting when prompt-edit flips submitted false,
-            // which would slam contentY=0 mid-read.
-            Connections {
-                target: pp.ollamaChat
-                function onPromptSubmitted() {
-                    chatPreviewScroll.contentY = 0;
-                }
-            }
-            Connections {
-                target: pp.askChat
-                function onPromptSubmitted() {
-                    chatPreviewScroll.contentY = 0;
-                }
-            }
-
-            WheelHandler {
-                onWheel: (event) => {
-                    const f = chatPreviewScroll;
-                    const max = Math.max(0, f.contentHeight - f.height);
-                    f.contentY = Math.max(0, Math.min(max,
-                        f.contentY - event.angleDelta.y * 0.5));
-                }
-            }
-
-            // Hidden plain-text mirror of chatPreview. Used by Ctrl+C
-            // (no-selection path) to put the raw markdown on the
-            // clipboard with backticks and bullet hyphens preserved -
-            // Qt's RichText→plain conversion strips those when
-            // copy()ing from chatPreviewEdit.
-            TextEdit {
-                id: chatPlainShadow
-                visible: false
-                width: 0
-                height: 0
-                text: pp.omni.chatPreview
-                textFormat: TextEdit.PlainText
-                readOnly: true
-            }
-            TextEdit {
-                id: chatPreviewEdit
-                width: chatPreviewScroll.width - (chatScrollBar.visible ? 10 : 0)
-                // Status messages get dimmed via the baseColor arg;
-                // live response uses the default ink. formatChatHtml
-                // escapes HTML and converts newlines to <br> so plain
-                // status text is safe under RichText too.
-                text: {
-                    const o = pp.omni;
-                    const pal = { ink: o.ink, inkDeep: o.inkDeep,
-                                  indigo: o.indigo, seal: o.seal };
-                    if (o.chatStatus === "no-daemon")
-                        return Fmt.formatChatHtml(
-                            "Remote Ollama endpoint is not responding.\n\n"
-                          + "Expected endpoint: `10.0.10.100:11434`\n"
-                          + "Configured model: `" + o.chatModel + "`\n\n"
-                          + "Check the Docker container, compose network, or host reachability from this machine.", pal, o.inkDeep);
-                    if (o.chatStatus === "no-model")
-                        return Fmt.formatChatHtml(
-                            "Remote Ollama endpoint is up, but model `" + o.chatModel + "` was not found.\n\n"
-                          + "Make sure that exact model exists in the container on `10.0.10.100:11434`.", pal, o.inkDeep);
-                    return Fmt.formatChatHtml(o.chatPreview, pal, null);
-                }
-                color: pp.omni.ink
-                font.family: pp.omni.mono
-                font.pixelSize: 13 * pp.omni.fontScale
-                wrapMode: TextEdit.Wrap
-                textFormat: TextEdit.RichText
-                readOnly: true
-                selectByMouse: true
-                persistentSelection: true
-                activeFocusOnPress: false
-                selectionColor: pp.omni.indigo
-                selectedTextColor: pp.omni.paper
-            }
-
-            Rectangle {
-                id: chatScrollBar
-                visible: chatPreviewScroll.contentHeight > chatPreviewScroll.height + 1
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                width: 6
-                radius: 3
-                color: Qt.rgba(1, 1, 1, 0.08)
-
-                Rectangle {
-                    readonly property real maxContentY: Math.max(1, chatPreviewScroll.contentHeight - chatPreviewScroll.height)
-                    readonly property real ratio: Math.min(1, chatPreviewScroll.height / Math.max(chatPreviewScroll.contentHeight, 1))
-                    readonly property real thumbHeight: Math.max(36, chatScrollBar.height * ratio)
-                    readonly property real travel: Math.max(0, chatScrollBar.height - thumbHeight)
-                    readonly property real progress: chatPreviewScroll.contentY / maxContentY
                     x: 0
                     y: travel * progress
                     width: parent.width

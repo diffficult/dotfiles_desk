@@ -114,25 +114,10 @@ Item {
     // so the user can pivot in from any drill without going back to
     // root.
     //   `tldr <name>` -> inline tldr preview
-    //   `# <q>`       -> remote Ollama Linux/CLI help (llama3.2:3b)
-    //   `?`           -> pick a loaded local model, or a short Pi list,
-    //                    then ask once. Text after `?` filters the list.
-    //   `$ <task>`    -> same model, but constrained to emit a shell
-    //                    command for the described task
     readonly property bool tldrMode:
         root.query === "tldr" || root.query.substring(0, 5) === "tldr "
     readonly property bool keybindMode:
         root.query === "bind" || root.query.substring(0, 5) === "bind "
-    readonly property bool linuxMode:   root.query.charAt(0) === "#"
-    readonly property bool generalMode: root.query.charAt(0) === "?"
-    readonly property bool cmdMode:     root.query.charAt(0) === "$"
-    // `#` and `$` share OllamaChat. `?` uses AskChat so the picker
-    // cannot change the Linux or command path.
-    readonly property bool llmMode:  root.linuxMode || root.generalMode || root.cmdMode
-    readonly property bool askPicking: root.generalMode && askChat.phase === "pick"
-    readonly property string askPhase: root.generalMode ? askChat.phase : ""
-    readonly property string askProvider: root.generalMode && askChat.selectedModel
-                                          ? (askChat.selectedModel.provider || "") : ""
     // Live font multiplier — every `font.pixelSize` binding in this
     // file multiplies its base by this value. Ctrl++ / Ctrl+- nudge
     // it in 0.1 steps; Ctrl+= resets to 1.0. Clamped to keep the
@@ -334,7 +319,7 @@ Item {
     GhSearch {
         id: ghSearch
         query: root.query
-        active: root.ghMode && !root.tldrMode && !root.llmMode
+        active: root.ghMode && !root.tldrMode
         selectedItem: root.filteredItems[root.selectedIndex] || null
     }
     readonly property alias ghReady:        ghSearch.ready
@@ -370,7 +355,7 @@ Item {
         id: fileSearch
         query: root.query
         queryTokens: root.queryTokens
-        active: root.fileMode && !root.tldrMode && !root.llmMode
+        active: root.fileMode && !root.tldrMode
         selectedItem: root.filteredItems[root.selectedIndex] || null
     }
     readonly property alias fileItems:    fileSearch.items
@@ -382,7 +367,7 @@ Item {
 
     Processes {
         id: processes
-        active: root.procMode && !root.tldrMode && !root.llmMode
+        active: root.procMode && !root.tldrMode
         selectedItem: root.filteredItems[root.selectedIndex] || null
     }
     readonly property alias procItems:    processes.items
@@ -392,7 +377,7 @@ Item {
 
     Themes {
         id: themes
-        active: root.themeMode && !root.tldrMode && !root.llmMode
+        active: root.themeMode && !root.tldrMode
     }
 
     // Stage 2 — new search mode components
@@ -412,7 +397,7 @@ Item {
         ClipboardHistory {
             id: clipboardHistory
             query: root.query
-            active: root.clipboardMode && !root.tldrMode && !root.llmMode
+            active: root.clipboardMode && !root.tldrMode
             selectedItem: root.filteredItems[root.selectedIndex] || null
             onItemActivated: root.close()
         }
@@ -451,44 +436,11 @@ Item {
     readonly property alias keybindPreview:  keybindSearch.previewText
     readonly property alias keybindFilter:   keybindSearch.filterText
 
-    // `#` and `$` only. `?` must not activate this, or Enter would
-    // submit the old hardcoded model instead of the picked one.
-    OllamaChat {
-        id: ollamaChat
-        query: root.query
-        active: root.llmMode && !root.generalMode
-        mode: root.cmdMode ? "command" : "linux"
-    }
-    AskChat {
-        id: askChat
-        query: root.query
-        active: root.generalMode
-    }
-    readonly property var chatItems:            root.generalMode ? askChat.items : ollamaChat.items
-    readonly property bool chatRunning:         root.generalMode ? askChat.running : ollamaChat.running
-    readonly property string chatPreview:       root.generalMode ? askChat.previewText : ollamaChat.previewText
-    readonly property string chatStatus:        root.generalMode ? askChat.status : ollamaChat.status
-    readonly property string chatPrompt:        root.generalMode ? askChat.prompt : ollamaChat.prompt
-    readonly property bool chatSubmitted:       root.generalMode ? askChat.submitted : ollamaChat.submitted
-    readonly property string chatRequestError:  root.generalMode ? askChat.requestError : ollamaChat.requestError
-    readonly property bool chatInvalidCommand:  root.generalMode ? false : ollamaChat.invalidCommandResponse
-    readonly property string chatModel:         root.generalMode ? askChat.model_ : ollamaChat.model_
-
-    readonly property bool previewActive: root.tldrMode || root.keybindMode || root.llmMode || root.fileMode || root.ghMode || root.procMode || root.themeMode || root.clipboardMode
+    readonly property bool previewActive: root.tldrMode || root.keybindMode || root.fileMode || root.ghMode || root.procMode || root.themeMode || root.clipboardMode
     readonly property bool previewHasContent: {
         if (root.tldrMode) return root.tldrPreview !== "";
         if (root.keybindMode) return root.keybindPreview !== "";
             if (root.clipboardMode) return root.clipboardPreview !== "";
-        if (root.llmMode) {
-            // Probing: no content yet. Status != "ok": show the
-            // install/start/pull hint as content. OK + not submitted:
-            // empty (the placeholder hint shows). OK + submitted:
-            // there's a streaming or completed answer.
-            if (root.chatStatus === "") return false;
-            if (root.chatStatus !== "ok") return true;
-            if (!root.chatSubmitted) return false;
-            return root.chatPreview !== "";
-        }
         if (root.fileMode || root.ghMode)
             return root.previewPath !== "" || root.previewRepoUrl !== "";
         if (root.procMode) return processes.previewPid !== "";
@@ -505,7 +457,6 @@ Item {
         return Math.max(0, Math.min(pos, root.query.length));
     }
     function protectedPrefixLength() {
-        if (root.llmMode) return 1;
         if (root.keybindMode) return 4;
         return 0;
     }
@@ -572,11 +523,6 @@ Item {
     function close() {
         root.visible_ = false;
         passSearch.reset();
-        // Cancel any in-flight stream and zero chat state so the next
-        // session starts fresh. The ollama daemon itself is left
-        // running — we don't manage its lifecycle, only our use of it.
-        ollamaChat.clear();
-        askChat.clear();
     }
     function toggle() { if (root.visible_) close(); else open(); }
     function goUp() {
@@ -599,8 +545,6 @@ Item {
         fileSearch.clear();
         ghSearch.clear();
         tldrSearch.clear();
-        ollamaChat.clear();
-        askChat.clear();
         if (!root.passMode) passSearch.reset();
         // Processes/Themes own their own clear()-on-deactivate via their
         // `active` binding, so the shell doesn't have to nudge them when
@@ -710,51 +654,6 @@ Item {
         // tldr is inline-only: the right-hand preview is the UI.
         // Enter is a no-op here; users read/copy/scroll the preview
         // instead of spawning a separate terminal.
-        // ollama chat → Enter behaviour depends on the readiness state:
-        //   no-daemon  no-op; remote endpoint is unreachable
-        //   no-model   no-op; remote endpoint lacks the configured model
-        //   ok+!sub    submit the prompt; preview streams inline,
-        //              panel stays open
-        //   ok+sub     in `$` mode with a finished answer, copy the
-        //              generated command to clipboard; otherwise no-op
-        if (root.generalMode) {
-            if (askChat.phase === "pick") {
-                if (item.isAskModel) {
-                    askChat.select(item);
-                    root.setQuery("?", 1);
-                }
-                return;
-            }
-            if (askChat.status === "ok" && (!askChat.submitted || askChat.requestError !== "")) {
-                askChat.submit();
-            }
-            return;
-        }
-        if (item.isLlm) {
-            const status = ollamaChat.status;
-            if (status === "no-daemon") {
-                return;
-            }
-            if (status === "no-model") {
-                return;
-            }
-            if (status === "ok" && (!ollamaChat.submitted
-                || ollamaChat.requestError !== ""
-                || ollamaChat.invalidCommandResponse)) {
-                ollamaChat.submit();
-                // Keep the panel open so the response streams in.
-                return;
-            }
-            if (status === "ok" && root.cmdMode && ollamaChat.submitted
-                && !ollamaChat.running && ollamaChat.previewText !== ""
-                && ollamaChat.canCopyCommand()) {
-                ollamaChat.copyCommandToClipboard();
-                return;
-            }
-            // status === "ok" && submitted: stay open, no-op. User
-            // can edit the prompt and the new submit fires on Enter.
-            return;
-        }
         if (item.isTldr) {
             return;
         }
@@ -911,9 +810,6 @@ Item {
         if (root.tldrMode) return root.tldrItems;
         // keybind mode — same one-row pivot, preview owns the UX.
         if (root.keybindMode) return root.keybindItems;
-        // `?` owns a searchable model list. `#` and `$` stay one row.
-        if (root.generalMode) return askChat.items;
-        if (root.llmMode) return root.chatItems;
         // File and GitHub modes are their own worlds: fd and gh already
         // did the filtering, so we just pass their results through.
         if (root.fileMode) return root.fileItems;
@@ -1141,7 +1037,7 @@ Item {
             // themes) so a ~520px preview pane fits next to the result
             // list. Quick mode gets a larger card so the 3x3 tile grid can
             // breathe and the expanded detail panel has more room.
-            width: root.llmMode ? 820 : (root.previewActive ? 1040 : (root.quickMode ? 920 : (root.colorSchemeMode ? 980 : 680)))
+            width: root.previewActive ? 1040 : (root.quickMode ? 920 : (root.colorSchemeMode ? 980 : 680))
             Behavior on width {
                 NumberAnimation { duration: 60; easing.type: Easing.OutCubic }
             }
@@ -1153,12 +1049,10 @@ Item {
                 ? Math.min(cardCol.implicitHeight + 54, parent.height * 0.82)
                 : (root.colorSchemeMode
                     ? Math.min(parent.height * 0.84, 760)
-                    : (root.llmMode
-                        ? Math.min(parent.height * 0.84, Math.max(690, cardCol.implicitHeight + 54))
-                        : Math.min(parent.height * 0.80,
-                                   root.passMode && passSearch.view === "overview"
-                                       ? 730
-                                       : (root.previewActive ? 690 : 672))))
+                    : Math.min(parent.height * 0.80,
+                               root.passMode && passSearch.view === "overview"
+                                   ? 730
+                                   : (root.previewActive ? 690 : 672)))
             color: root.bg
             border.color: root.sep
             border.width: 1
@@ -1207,14 +1101,6 @@ Item {
                     return;
                 }
                 if (e2.key === Qt.Key_Escape) {
-                    if (root.generalMode && askChat.cancelRequest()) {
-                        event.accepted = true;
-                        return;
-                    }
-                    if (root.llmMode && ollamaChat.cancelRequest()) {
-                        event.accepted = true;
-                        return;
-                    }
                     // In pass mode, let passSearch unwind its own local
                     // state (overview/unlocking → list) before the outer
                     // Esc cascade runs.
@@ -1256,30 +1142,6 @@ Item {
                            && (e2.key === Qt.Key_Backtab
                                || (e2.key === Qt.Key_Tab && (e2.modifiers & Qt.ShiftModifier)))) {
                     root.moveQuickSelection(-1);
-                    event.accepted = true;
-                } else if (root.llmMode && root.previewHasContent
-                           && (e2.key === Qt.Key_Up || e2.key === Qt.Key_Down
-                               || e2.key === Qt.Key_PageUp || e2.key === Qt.Key_PageDown
-                               || e2.key === Qt.Key_Home || e2.key === Qt.Key_End
-                               || e2.key === Qt.Key_Tab || e2.key === Qt.Key_Backtab)) {
-                    // chat / command mode: same scroll routing as
-                    // tldr mode below.
-                    // List nav is a no-op here (single synthetic row).
-                    const f = previewPaneInstance.chatFlickable;
-                    const max = Math.max(0, f.contentHeight - f.height);
-                    const line = 18;
-                    const page = Math.max(line, f.height * 0.9);
-                    let dy = 0;
-                    if (e2.key === Qt.Key_Up
-                        || (e2.key === Qt.Key_Tab && (e2.modifiers & Qt.ShiftModifier))
-                        || e2.key === Qt.Key_Backtab) dy = -line;
-                    else if (e2.key === Qt.Key_Down
-                             || (e2.key === Qt.Key_Tab && !(e2.modifiers & Qt.ShiftModifier))) dy = line;
-                    else if (e2.key === Qt.Key_PageUp)   dy = -page;
-                    else if (e2.key === Qt.Key_PageDown) dy = page;
-                    else if (e2.key === Qt.Key_Home) { f.contentY = 0; event.accepted = true; return; }
-                    else if (e2.key === Qt.Key_End)  { f.contentY = max; event.accepted = true; return; }
-                    f.contentY = Math.max(0, Math.min(max, f.contentY + dy));
                     event.accepted = true;
                 } else if (root.tldrMode && root.tldrPreview !== ""
                            && (e2.key === Qt.Key_Up || e2.key === Qt.Key_Down
@@ -1366,13 +1228,6 @@ Item {
                     root.moveCursorWord(1);
                     event.accepted = true;
                 } else if (e2.key === Qt.Key_Backspace) {
-                    // An empty `?` question returns to the model list.
-                    // A further backspace cannot delete the `?` prefix.
-                    if (root.generalMode && askChat.phase === "ask" && askChat.prompt.length === 0) {
-                        askChat.returnToPicker();
-                        event.accepted = true;
-                        return;
-                    }
                     // Backspace deletes before the logical cursor; once the
                     // query is empty it walks back up one level so the same
                     // key unwinds both the typed query and the breadcrumb.
@@ -1394,7 +1249,7 @@ Item {
                     event.accepted = true;
                 } else if (e2.key === Qt.Key_S && (e2.modifiers & Qt.ControlModifier)) {
                     const it = root.filteredItems[root.selectedIndex];
-                    if (it && !it.isCategory && !it.isTldr && !it.isLlm) bookmarks.toggleFavourite(it);
+                    if (it && !it.isCategory && !it.isTldr) bookmarks.toggleFavourite(it);
                     event.accepted = true;
                 } else if ((e2.modifiers & Qt.ControlModifier)
                            && (e2.key === Qt.Key_Plus || e2.key === Qt.Key_Equal
@@ -1415,22 +1270,6 @@ Item {
                         event.accepted = true;
                         return;
                     }
-                } else if (e2.key === Qt.Key_C && (e2.modifiers & Qt.ControlModifier)
-                           && root.llmMode && root.chatPreview !== "") {
-                    // Ctrl+C: if the user dragged a selection in the
-                    // rendered RichText edit, copy that (lossy — Qt
-                    // strips inline `code` backticks during conversion,
-                    // but it's what they asked for). With no selection,
-                    // copy the full raw markdown from the hidden plain-
-                    // text shadow so pasted commands keep their syntax.
-                    if (previewPaneInstance.chatEdit.selectedText.length > 0) {
-                        previewPaneInstance.chatEdit.copy();
-                    } else {
-                        previewPaneInstance.chatPlain.selectAll();
-                        previewPaneInstance.chatPlain.copy();
-                        previewPaneInstance.chatPlain.deselect();
-                    }
-                    event.accepted = true;
                 } else if (e2.key === Qt.Key_C && (e2.modifiers & Qt.ControlModifier)
                            && root.tldrMode && root.tldrPreview !== "") {
                     // Ctrl+C in tldr mode: copy the active selection if
@@ -1592,15 +1431,11 @@ Item {
                     clip: true
 
                     // Most preview-bearing modes keep the list + preview split.
-                    // `#` and `$` are a single-column stack. `?` shows the
-                    // model list until one is picked, then the same stack.
-                    readonly property bool singleColumnPreview: root.llmMode && !root.askPicking
                     readonly property real listFraction:
-                        root.askPicking ? 1.0 : (singleColumnPreview ? 0.0 : (root.previewActive ? 0.44 : 1.0))
+                        root.previewActive ? 0.44 : 1.0
 
                     Omni.ResultList {
                         id: resultListInstance
-                        visible: !listArea.singleColumnPreview
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
@@ -1612,11 +1447,10 @@ Item {
                         bookmarks: bookmarks
                         processes: processes
                         themes: themes
-                        ollamaChat: ollamaChat
                     }
 
                     Rectangle {
-                        visible: root.previewActive && !listArea.singleColumnPreview && !root.askPicking
+                        visible: root.previewActive
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.left: resultListInstance.right
@@ -1626,15 +1460,13 @@ Item {
 
                     Omni.PreviewPane {
                         id: previewPaneInstance
-                        visible: root.previewActive && !root.askPicking
+                        visible: root.previewActive
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        anchors.left: listArea.singleColumnPreview ? parent.left : resultListInstance.right
-                        anchors.leftMargin: listArea.singleColumnPreview ? 0 : 13
+                        anchors.left: resultListInstance.right
+                        anchors.leftMargin: 13
                         anchors.right: parent.right
                         omni: root
-                        ollamaChat: ollamaChat
-                        askChat: askChat
                     }
                 }
 
