@@ -101,6 +101,7 @@
       "class<libreoffice-impress>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<libreoffice-startcenter>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<mate-calc>": "<span font_desc='JetBrainsMono Nerd Font 16'>󰃬</span>",
+      "class<omacalc>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<gimp>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<gimp-.*>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<inkscape>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",

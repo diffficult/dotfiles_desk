@@ -244,6 +244,17 @@ hl.window_rule({
 })
 
 hl.window_rule({
+  name = "system-omacalc-workspace-1-fixed",
+  match = {
+    class = "^omacalc$",
+  },
+  float = true,
+  workspace = 1,
+  size = "452 663",
+  move = "1787 408",
+})
+
+hl.window_rule({
   name = "system-gnome-weather-float",
   match = {
     class = "^(org\\.gnome\\.Weather)$",
