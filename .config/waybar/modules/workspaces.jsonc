@@ -18,7 +18,11 @@
       // warmind-webapp:proton-mail:start
       "class<brave-mail.proton.me__-Default>": "<span font_desc='JetBrainsMono Nerd Font 16'>󰗰</span>",
       // warmind-webapp:proton-mail:end
+      // warmind-webapp:instagram:start
+      "class<brave-origin-www.instagram.com__-Default>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
+      // warmind-webapp:instagram:end
       // warmind-webapps:end
+      "class<brave-www.instagram.com__-Default>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
 //      "class<dev.zed.Zed>": "󰰸",
       "class<sublime_text>": "<span font_desc='JetBrainsMono Nerd Font 16'></span>",
       "class<swayimg>": "<span font_desc='JetBrainsMono Nerd Font 16'>󱢉</span>",

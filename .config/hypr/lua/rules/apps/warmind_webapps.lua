@@ -144,3 +144,16 @@ hl.window_rule({
   opacity = "1 override 1 override",
 })
 -- warmind-webapp:netflix:end
+
+-- warmind-webapp:instagram:start
+hl.window_rule({
+  name = "warmind-webapp-instagram",
+  match = {
+    class = "^brave-www\\.instagram\\.com__-Default$",
+  },
+  float = true,
+  size = "1267 1373",
+  move = "646 47",
+  tag = "+chrome-webapp",
+})
+-- warmind-webapp:instagram:end
