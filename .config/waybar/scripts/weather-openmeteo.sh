@@ -12,6 +12,9 @@ set -eo pipefail
 # Waybar Weather Module - OpenMeteo API
 # Location: Mendoza, Argentina
 
+# Force dot-decimal formatting for printf/bc regardless of system locale (e.g. es_AR).
+export LC_NUMERIC=C
+
 # One JSON escaper for every bar script (T7.2), sourced from this script's own
 # directory so two scripts can never end up with two escapers. The fallback is
 # the whole point of sourcing rather than inlining: Waybar renders nothing at
@@ -54,6 +57,13 @@ readonly COLOR_STORM="#eba0ac"    # Maroon (Storm)
 readonly COLOR_NIGHT="#b4befe"    # Lavender (Night)
 readonly COLOR_FOG="#a6adc8"      # Subtext0 (Fog)
 
+# ANSI color codes for detailed terminal chart
+readonly ANSI_RESET='\033[0m'
+readonly ANSI_HOT='\033[38;2;249;226;175m'    # Yellow (hot, >= 30°C)
+readonly ANSI_WARM='\033[38;2;235;160;172m'   # Rosewater (warm, >= 22°C)
+readonly ANSI_COOL='\033[38;2;137;180;250m'   # Blue (cool, >= 12°C)
+readonly ANSI_COLD='\033[38;2;148;226;213m'   # Teal (cold, < 12°C)
+
 # Nerd Font Weather Icons Configuration
 # Paste your working Nerd Font symbols here
 # Get symbols from: https://www.nerdfonts.com/cheat-sheet
@@ -71,6 +81,29 @@ readonly ICON_SNOWY_HEAVY="󰼶 "     # nf-md-weather_snowy_heavy (f0f36)
 readonly ICON_LIGHTNING="󰖓 "       # nf-md-weather_lightning (f0593)
 readonly ICON_LIGHTNING_RAINY="󰙾 " # nf-md-weather_lightning_rainy (f067e)
 
+# Shared state populated by get_weather_data/fetch_weather (avoids subshell exit masking)
+WEATHER_DATA=""
+WEATHER_ERROR=""
+
+emit_error_json() {
+    local message="$1"
+    echo "{\"text\":\"⚠️\",\"tooltip\":$(wb_json_escape "$message"),\"class\":\"error\"}"
+}
+
+# Validate that a JSON payload is a non-error Open-Meteo response containing .current
+is_valid_weather_payload() {
+    local payload="$1"
+    [[ -n "$payload" ]] || return 1
+    jq -e 'type == "object" and (.error // false) == false and (.current | type == "object")' <<< "$payload" >/dev/null 2>&1
+}
+
+# Validate that a JSON payload is a non-error Open-Meteo response containing .current and .hourly
+is_valid_detailed_payload() {
+    local payload="$1"
+    [[ -n "$payload" ]] || return 1
+    jq -e 'type == "object" and (.error // false) == false and (.current | type == "object") and (.hourly | type == "object")' <<< "$payload" >/dev/null 2>&1
+}
+
 # WMO Weather code to Nerd Font icon and color mapping
 # OpenMeteo uses WMO weather codes: https://open-meteo.com/en/docs
 # Using Material Design Weather icons (nf-md-weather_*)
@@ -84,6 +117,8 @@ get_weather_icon_and_color() {
     if [[ -n "$time_value" ]]; then
         if [[ "$time_value" == *T* ]]; then
             hour="${time_value##*T}"
+        elif [[ "$time_value" == *" "* ]]; then
+            hour="${time_value##* }"
         else
             hour="$time_value"
         fi
@@ -97,9 +132,9 @@ get_weather_icon_and_color() {
     fi
     hour=$((10#$hour))
 
-    # Determine if it's night time (20:00 - 06:00)
+    # Determine if it's night time (20:00 - 05:59)
     local is_night=0
-    if (( hour >= 20 || hour <= 6 )); then
+    if (( hour >= 20 || hour < 6 )); then
         is_night=1
     fi
 
@@ -208,15 +243,30 @@ get_weather_description() {
     esac
 }
 
+# Map a temperature (°C) to an ANSI chart color
+get_temp_color() {
+    local temp="$1"
+    if (( $(echo "$temp >= 30" | bc -l) )); then
+        printf '%s' "$ANSI_HOT"
+    elif (( $(echo "$temp >= 22" | bc -l) )); then
+        printf '%s' "$ANSI_WARM"
+    elif (( $(echo "$temp >= 12" | bc -l) )); then
+        printf '%s' "$ANSI_COOL"
+    else
+        printf '%s' "$ANSI_COLD"
+    fi
+}
+
 # Check if cache is valid
 is_cache_valid() {
     if [[ ! -f "$CACHE_FILE" ]]; then
         return 1
     fi
 
-    local cache_time=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0)
-    local current_time=$(date +%s)
-    local age=$((current_time - cache_time))
+    local cache_time current_time age
+    cache_time=$(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0)
+    current_time=$(date +%s)
+    age=$((current_time - cache_time))
 
     if (( age < CACHE_DURATION )); then
         return 0
@@ -225,16 +275,19 @@ is_cache_valid() {
     fi
 }
 
-# Fetch weather data from OpenMeteo API
+# Fetch weather data from OpenMeteo API; populates WEATHER_DATA or WEATHER_ERROR
 fetch_weather() {
+    WEATHER_DATA=""
+    WEATHER_ERROR=""
+
     if ! command -v curl &>/dev/null; then
-        echo '{"text":"⚠️","tooltip":"curl not installed","class":"error"}'
-        exit 0
+        WEATHER_ERROR="curl not installed"
+        return 1
     fi
 
     if ! command -v jq &>/dev/null; then
-        echo '{"text":"⚠️","tooltip":"jq not installed","class":"error"}'
-        exit 0
+        WEATHER_ERROR="jq not installed"
+        return 1
     fi
 
     # Build OpenMeteo API URL
@@ -250,32 +303,53 @@ fetch_weather() {
     weather_data=$(curl --silent --max-time "$API_TIMEOUT" "$api_url" 2>/dev/null || true)
 
     if [[ -z "$weather_data" ]]; then
-        echo '{"text":"⚠️","tooltip":"No response from weather service","class":"error"}'
-        exit 0
+        WEATHER_ERROR="No response from weather service"
+        return 1
     fi
 
-    # Validate JSON
-    if ! echo "$weather_data" | jq -e . >/dev/null 2>&1; then
-        echo '{"text":"⚠️","tooltip":"Invalid weather data received","class":"error"}'
-        exit 0
+    # Validate JSON and Open-Meteo schema (avoid caching API error responses)
+    if ! is_valid_weather_payload "$weather_data"; then
+        WEATHER_ERROR="Invalid weather data received"
+        return 1
     fi
 
-    # Cache the result
-    echo "$weather_data" > "$CACHE_FILE"
-    echo "$weather_data"
+    # Atomically cache the result
+    local tmp_cache=""
+    if tmp_cache=$(mktemp "${CACHE_FILE}.XXXXXX" 2>/dev/null); then
+        if printf '%s\n' "$weather_data" > "$tmp_cache" && mv -f "$tmp_cache" "$CACHE_FILE"; then
+            :
+        else
+            rm -f "$tmp_cache"
+        fi
+    fi
+
+    WEATHER_DATA="$weather_data"
+    return 0
 }
 
-# Get weather data (from cache or fresh)
+# Get weather data (from cache or fresh); populates WEATHER_DATA or WEATHER_ERROR
 get_weather_data() {
-    if is_cache_valid; then
-        cat "$CACHE_FILE"
-    else
-        fetch_weather
+    WEATHER_DATA=""
+    WEATHER_ERROR=""
+
+    if is_cache_valid && command -v jq &>/dev/null; then
+        local cached
+        cached=$(cat "$CACHE_FILE" 2>/dev/null || true)
+        if is_valid_weather_payload "$cached"; then
+            WEATHER_DATA="$cached"
+            return 0
+        fi
     fi
+
+    fetch_weather
 }
 
 # Fetch detailed hourly weather data for chart
 fetch_detailed_weather() {
+    if ! command -v curl &>/dev/null; then
+        return 0
+    fi
+
     local api_url="https://api.open-meteo.com/v1/forecast"
     api_url+="?latitude=${LAT}"
     api_url+="&longitude=${LON}"
@@ -284,17 +358,12 @@ fetch_detailed_weather() {
     api_url+="&timezone=America/Argentina/Mendoza"
     api_url+="&forecast_days=3"
 
-    curl --silent --max-time "$API_TIMEOUT" "$api_url" 2>/dev/null
+    curl --silent --max-time "$API_TIMEOUT" "$api_url" 2>/dev/null || true
 }
 
 # Display detailed weather view with temperature curve
 show_detailed_view() {
     local weather_data="$1"
-
-    # Fetch detailed hourly data if not present
-    if ! echo "$weather_data" | jq -e '.hourly' >/dev/null 2>&1; then
-        weather_data=$(fetch_detailed_weather)
-    fi
 
     clear
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -302,22 +371,48 @@ show_detailed_view() {
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
 
-    if ! command -v jq &>/dev/null || [[ -z "$weather_data" ]]; then
-        echo "Error: Unable to fetch detailed weather data"
+    if ! command -v jq &>/dev/null; then
+        echo "Error: jq is required for detailed weather view"
         echo ""
         echo "Press any key to close..."
-        read -n 1 -s
+        read -r -n 1 -s
         return
     fi
 
-    # Current conditions
-    local temp=$(echo "$weather_data" | jq -r '.current.temperature_2m // "N/A"')
-    local feels_like=$(echo "$weather_data" | jq -r '.current.apparent_temperature // "N/A"')
-    local humidity=$(echo "$weather_data" | jq -r '.current.relative_humidity_2m // "N/A"')
-    local wind=$(echo "$weather_data" | jq -r '.current.wind_speed_10m // "N/A"')
-    local code=$(echo "$weather_data" | jq -r '.current.weather_code // "0"')
-    local desc=$(get_weather_description "$code")
-    local current_icon=$(get_weather_icon_and_color "$code" | cut -d'|' -f1)
+    if ! command -v bc &>/dev/null; then
+        echo "Error: bc is required for detailed weather view"
+        echo ""
+        echo "Press any key to close..."
+        read -r -n 1 -s
+        return
+    fi
+
+    # Fetch detailed hourly data if not present or invalid
+    if ! is_valid_detailed_payload "$weather_data"; then
+        weather_data=$(fetch_detailed_weather)
+    fi
+
+    if ! is_valid_detailed_payload "$weather_data"; then
+        echo "Error: Unable to fetch detailed weather data"
+        echo ""
+        echo "Press any key to close..."
+        read -r -n 1 -s
+        return
+    fi
+
+    # Current conditions (single jq call)
+    local current_line temp feels_like humidity wind code desc icon_data current_icon
+    current_line=$(jq -r '[
+        (.current.temperature_2m // "N/A"),
+        (.current.apparent_temperature // "N/A"),
+        (.current.relative_humidity_2m // "N/A"),
+        (.current.wind_speed_10m // "N/A"),
+        (.current.weather_code // 0)
+    ] | map(tostring) | join("|")' <<< "$weather_data")
+    IFS='|' read -r temp feels_like humidity wind code <<< "$current_line"
+    desc=$(get_weather_description "$code")
+    icon_data=$(get_weather_icon_and_color "$code")
+    IFS='|' read -r current_icon _ <<< "$icon_data"
 
     echo "  Current: ${current_icon} ${desc} - ${temp}°C (feels like ${feels_like}°C)"
     echo "  Humidity: ${humidity}% | Wind: ${wind} km/h"
@@ -327,7 +422,7 @@ show_detailed_view() {
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
 
-    # Extract temperatures every 3 hours (24 data points for 72 hours)
+    # Extract temperatures every 3 hours (24 data points for 72 hours) in a single jq call
     local temps=()
     local times=()
     local codes=()
@@ -335,14 +430,13 @@ show_detailed_view() {
     local max_temp=-999
     local min_temp=999
 
-    # Sample every 3 hours: 0, 3, 6, 9... 69
-    for i in {0..69..3}; do
-        local t=$(echo "$weather_data" | jq -r ".hourly.temperature_2m[$i] // \"null\"")
-        if [[ "$t" != "null" ]]; then
+    local idx t time_val wcode
+    while IFS='|' read -r idx t time_val wcode; do
+        if [[ -n "$t" && "$t" != "null" ]]; then
             temps+=("$t")
-            times+=($(echo "$weather_data" | jq -r ".hourly.time[$i]"))
-            codes+=($(echo "$weather_data" | jq -r ".hourly.weather_code[$i] // \"0\""))
-            original_indices+=("$i")
+            times+=("$time_val")
+            codes+=("$wcode")
+            original_indices+=("$idx")
 
             # Track min/max for scaling
             if (( $(echo "$t > $max_temp" | bc -l) )); then
@@ -352,7 +446,12 @@ show_detailed_view() {
                 min_temp=$t
             fi
         fi
-    done
+    done < <(jq -r '
+        [range(0; 70; 3) as $i |
+            [$i, (.hourly.temperature_2m[$i] // "null"), (.hourly.time[$i] // ""), (.hourly.weather_code[$i] // 0)]
+            | map(tostring) | join("|")
+        ] | .[]
+    ' <<< "$weather_data")
 
     # Guard the zero-width case: if jq returned nothing usable, temps[] is empty,
     # chart_width becomes 0 and the chart renders from the -999/999 sentinels
@@ -368,20 +467,14 @@ show_detailed_view() {
     # Chart dimensions
     local chart_height=12
     local chart_width=${#temps[@]}  # Should be 24
-    local spacing=3  # Spaces between data points
-    local temp_range=$(echo "$max_temp - $min_temp" | bc -l)
+    local spacing=3  # Columns per data point
+    local temp_range
+    temp_range=$(echo "$max_temp - $min_temp" | bc -l)
 
     # Avoid division by zero
     if (( $(echo "$temp_range < 1" | bc -l) )); then
         temp_range=1
     fi
-
-    # ANSI color codes
-    local COLOR_RESET='\033[0m'
-    local COLOR_HOT='\033[38;2;249;226;175m'    # Yellow (hot)
-    local COLOR_WARM='\033[38;2;235;160;172m'   # Rosewater (warm)
-    local COLOR_COOL='\033[38;2;137;180;250m'   # Blue (cool)
-    local COLOR_COLD='\033[38;2;148;226;213m'   # Teal (cold)
 
     # Build the chart with line graph
     declare -A chart
@@ -389,29 +482,20 @@ show_detailed_view() {
 
     # Calculate y positions for all points
     declare -a y_positions
+    local i normalized y
     for i in "${!temps[@]}"; do
-        local normalized=$(echo "scale=2; (${temps[$i]} - $min_temp) / $temp_range * ($chart_height - 1)" | bc -l)
-        local y=$(printf "%.0f" "$normalized")
+        normalized=$(echo "scale=2; (${temps[$i]} - $min_temp) / $temp_range * ($chart_height - 1)" | bc -l)
+        y=$(printf "%.0f" "$normalized")
         y=$((chart_height - 1 - y))
-        y_positions[$i]=$y
+        y_positions[i]=$y
     done
 
     # First pass: draw all connecting lines
-    for i in $(seq 0 $((${#temps[@]} - 2))); do
-        local y=${y_positions[$i]}
-        local next_y=${y_positions[$((i + 1))]}
-
-        # Determine color for this segment
-        local color=""
-        if (( $(echo "${temps[$i]} >= 28" | bc -l) )); then
-            color="$COLOR_HOT"
-        elif (( $(echo "${temps[$i]} >= 24" | bc -l) )); then
-            color="$COLOR_WARM"
-        elif (( $(echo "${temps[$i]} >= 20" | bc -l) )); then
-            color="$COLOR_COOL"
-        else
-            color="$COLOR_COLD"
-        fi
+    local next_y color line_y
+    for ((i = 0; i < ${#temps[@]} - 1; i++)); do
+        y=${y_positions[$i]}
+        next_y=${y_positions[$((i + 1))]}
+        color=$(get_temp_color "${temps[$i]}")
 
         # Draw horizontal line at current height using small dots
         chart["$y,$i"]="·"
@@ -434,28 +518,18 @@ show_detailed_view() {
     done
 
     # Second pass: overlay weather icons and markers
+    local orig_idx icon
     for i in "${!temps[@]}"; do
-        local y=${y_positions[$i]}
-
-        # Determine color based on temperature
-        local color=""
-        if (( $(echo "${temps[$i]} >= 28" | bc -l) )); then
-            color="$COLOR_HOT"
-        elif (( $(echo "${temps[$i]} >= 24" | bc -l) )); then
-            color="$COLOR_WARM"
-        elif (( $(echo "${temps[$i]} >= 20" | bc -l) )); then
-            color="$COLOR_COOL"
-        else
-            color="$COLOR_COLD"
-        fi
+        y=${y_positions[$i]}
+        color=$(get_temp_color "${temps[$i]}")
 
         # Overlay markers on the line
-        local orig_idx=${original_indices[$i]}
+        orig_idx=${original_indices[$i]}
         if (( orig_idx % 6 == 0 )); then
-            # Show weather icon at 6-hour intervals
-            local icon_data=$(get_weather_icon_and_color "${codes[$i]}" "${times[$i]}")
-            local icon=$(echo "$icon_data" | cut -d'|' -f1)
-            chart["$y,$i"]="$icon"
+            # Show weather icon at 6-hour intervals; strip trailing space so cell width matches dots
+            icon_data=$(get_weather_icon_and_color "${codes[$i]}" "${times[$i]}")
+            IFS='|' read -r icon _ <<< "$icon_data"
+            chart["$y,$i"]="${icon% }"
             chart_colors["$y,$i"]="$color"
         else
             # Show larger dot for 3-hour data points
@@ -465,15 +539,16 @@ show_detailed_view() {
     done
 
     # Print chart with temperature scale
-    for y in $(seq 0 $((chart_height - 1))); do
+    local row_temp x
+    for ((y = 0; y < chart_height; y++)); do
         # Calculate temperature for this row
-        local row_temp=$(echo "scale=1; $max_temp - ($y * $temp_range / ($chart_height - 1))" | bc -l)
+        row_temp=$(echo "scale=1; $max_temp - ($y * $temp_range / ($chart_height - 1))" | bc -l)
         printf "%5.1f°C │" "$row_temp"
 
-        for x in $(seq 0 $((chart_width - 1))); do
+        for ((x = 0; x < chart_width; x++)); do
             if [[ -n "${chart[$y,$x]}" ]]; then
-                echo -ne "${chart_colors[$y,$x]}${chart[$y,$x]}${COLOR_RESET}"
-                # Add spacing after each data point
+                echo -ne "${chart_colors[$y,$x]}${chart[$y,$x]}${ANSI_RESET}"
+                # Add spacing after each data point (1 glyph + spacing-1 spaces = spacing cols)
                 if (( x < chart_width - 1 )); then
                     printf "%*s" "$((spacing - 1))" ""
                 fi
@@ -486,7 +561,7 @@ show_detailed_view() {
 
     # Print x-axis
     printf "       └"
-    for i in $(seq 0 $((chart_width - 1))); do
+    for ((i = 0; i < chart_width; i++)); do
         printf "──"
         if (( i < chart_width - 1 )); then
             printf "─"
@@ -496,9 +571,11 @@ show_detailed_view() {
 
     # Print time labels (every 4 data points = 12 hours)
     printf "        "
-    for i in $(seq 0 $((chart_width - 1))); do
+    local time_str
+    for ((i = 0; i < chart_width; i++)); do
         if (( i % 4 == 0 )); then
-            local time_str=$(echo "${times[$i]}" | cut -d'T' -f2 | cut -d':' -f1)
+            time_str="${times[$i]##*T}"
+            time_str="${time_str%%:*}"
             printf "%-12s" "${time_str}h"
         fi
     done
@@ -506,10 +583,11 @@ show_detailed_view() {
 
     # Print date labels (every 8 data points = 24 hours)
     printf "        "
-    for i in $(seq 0 $((chart_width - 1))); do
+    local date_str day_name
+    for ((i = 0; i < chart_width; i++)); do
         if (( i % 8 == 0 )); then
-            local date_str=$(echo "${times[$i]}" | cut -d'T' -f1)
-            local day_name=$(date -d "$date_str" "+%a %d" 2>/dev/null)
+            date_str="${times[$i]%%T*}"
+            day_name=$(date -d "$date_str" "+%a %d" 2>/dev/null || echo "$date_str")
             printf "%-24s" "$day_name"
         fi
     done
@@ -521,28 +599,35 @@ show_detailed_view() {
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
 
-    # Show 6-hour interval breakdown for 72 hours (12 entries)
-    for hour in {0..66..6}; do
-        local t=$(echo "$weather_data" | jq -r ".hourly.temperature_2m[$hour] // \"null\"")
-        if [[ "$t" != "null" ]]; then
-            local time_str=$(echo "$weather_data" | jq -r ".hourly.time[$hour]" | sed 's/T/ /')
-            local code=$(echo "$weather_data" | jq -r ".hourly.weather_code[$hour] // \"0\"")
-            local icon_data=$(get_weather_icon_and_color "$code" "$time_str")
-            local icon=$(echo "$icon_data" | cut -d'|' -f1)
-            local desc=$(get_weather_description "$code")
-            local humid=$(echo "$weather_data" | jq -r ".hourly.relative_humidity_2m[$hour] // \"N/A\"")
-            local wind_sp=$(echo "$weather_data" | jq -r ".hourly.wind_speed_10m[$hour] // \"N/A\"")
-            local precip=$(echo "$weather_data" | jq -r ".hourly.precipitation_probability[$hour] // \"N/A\"")
+    # Show 6-hour interval breakdown for 72 hours (12 entries) in a single jq call
+    local humid wind_sp precip
+    while IFS='|' read -r t time_str code humid wind_sp precip; do
+        if [[ -n "$t" && "$t" != "null" ]]; then
+            time_str="${time_str/T/ }"
+            icon_data=$(get_weather_icon_and_color "$code" "$time_str")
+            IFS='|' read -r icon _ <<< "$icon_data"
+            desc=$(get_weather_description "$code")
 
-            printf "  %16s  %s  %5.1f°C  %-20s  💧%3s%%  💨%4s km/h\n" \
-                "$time_str" "$icon" "$t" "$desc" "$precip" "$wind_sp"
+            printf "  %16s  %s  %5.1f°C  %-20s  ☔%3s%%  💧%3s%%  💨%4s km/h\n" \
+                "$time_str" "$icon" "$t" "$desc" "$precip" "$humid" "$wind_sp"
         fi
-    done
+    done < <(jq -r '
+        [range(0; 67; 6) as $h |
+            [
+                (.hourly.temperature_2m[$h] // "null"),
+                (.hourly.time[$h] // ""),
+                (.hourly.weather_code[$h] // 0),
+                (.hourly.relative_humidity_2m[$h] // "N/A"),
+                (.hourly.wind_speed_10m[$h] // "N/A"),
+                (.hourly.precipitation_probability[$h] // "N/A")
+            ] | map(tostring) | join("|")
+        ] | .[]
+    ' <<< "$weather_data")
 
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "Press any key to close..."
-    read -n 1 -s
+    read -r -n 1 -s
 }
 
 # Main execution
@@ -551,84 +636,86 @@ main() {
     # arguments at all, and under `set -u` a bare `$1` is a fatal unbound-variable
     # error, i.e. the module would print nothing on every refresh.
     if [[ "${1:-}" == "--detailed" ]]; then
-        weather_data=$(get_weather_data)
-        show_detailed_view "$weather_data"
+        if ! get_weather_data; then
+            WEATHER_DATA=""
+        fi
+        show_detailed_view "$WEATHER_DATA"
         exit 0
     fi
 
     # Default: Output JSON for Waybar
-    weather_data=$(get_weather_data)
-
-    # Check for errors
-    if [[ -z "$weather_data" ]]; then
-        echo '{"text":"⚠️","tooltip":"Failed to get weather data","class":"error"}'
+    if ! get_weather_data; then
+        emit_error_json "${WEATHER_ERROR:-Failed to get weather data}"
         exit 0
     fi
 
-    # Parse weather data using jq
-    if command -v jq &>/dev/null && [[ -n "$weather_data" ]]; then
-        # Current conditions
-        TEMP_C=$(echo "$weather_data" | jq -r '.current.temperature_2m // "N/A"')
-        FEELS_LIKE_C=$(echo "$weather_data" | jq -r '.current.apparent_temperature // "N/A"')
-        WEATHER_CODE=$(echo "$weather_data" | jq -r '.current.weather_code // "0"')
-        HUMIDITY=$(echo "$weather_data" | jq -r '.current.relative_humidity_2m // "N/A"')
-        WIND_SPEED=$(echo "$weather_data" | jq -r '.current.wind_speed_10m // "N/A"')
-        WIND_DIR=$(echo "$weather_data" | jq -r '.current.wind_direction_10m // "N/A"')
+    # Parse current weather data in a single jq call
+    local current_line TEMP_C FEELS_LIKE_C WEATHER_CODE HUMIDITY WIND_SPEED WIND_DIR
+    current_line=$(jq -r '[
+        (.current.temperature_2m // "N/A"),
+        (.current.apparent_temperature // "N/A"),
+        (.current.weather_code // 0),
+        (.current.relative_humidity_2m // "N/A"),
+        (.current.wind_speed_10m // "N/A"),
+        (.current.wind_direction_10m // "N/A")
+    ] | map(tostring) | join("|")' <<< "$WEATHER_DATA")
+    IFS='|' read -r TEMP_C FEELS_LIKE_C WEATHER_CODE HUMIDITY WIND_SPEED WIND_DIR <<< "$current_line"
 
-        # Get weather description
-        WEATHER_DESC=$(get_weather_description "$WEATHER_CODE")
+    local WEATHER_DESC ICON_AND_COLOR WEATHER_ICON WEATHER_COLOR
+    WEATHER_DESC=$(get_weather_description "$WEATHER_CODE")
+    ICON_AND_COLOR=$(get_weather_icon_and_color "$WEATHER_CODE")
+    IFS='|' read -r WEATHER_ICON WEATHER_COLOR <<< "$ICON_AND_COLOR"
 
-        # Get weather icon and color
-        ICON_AND_COLOR=$(get_weather_icon_and_color "$WEATHER_CODE")
-        IFS='|' read -r WEATHER_ICON WEATHER_COLOR <<< "$ICON_AND_COLOR"
+    # Build display text
+    local DISPLAY_TEXT
+    DISPLAY_TEXT="<span font_desc='JetBrainsMono Nerd Font Bold 14' color='${WEATHER_COLOR}'>${WEATHER_ICON}${TEMP_C}°C</span>"
 
-        # Build display text
-        DISPLAY_TEXT="<span font_desc='JetBrainsMono Nerd Font Bold 14' color='${WEATHER_COLOR}'>${WEATHER_ICON}${TEMP_C}°C</span>"
+    # Build simplified tooltip
+    local TOOLTIP
+    TOOLTIP="📍 ${LOCATION_NAME}"$'\n'
+    TOOLTIP+="${WEATHER_ICON}${WEATHER_DESC}"$'\n\n'
 
-        # Build simplified tooltip
-        TOOLTIP="📍 ${LOCATION_NAME}"$'\n'
-        TOOLTIP+="${WEATHER_ICON}${WEATHER_DESC}"$'\n\n'
+    TOOLTIP+="🌡️ Current Conditions"$'\n'
+    TOOLTIP+="├─ Temperature: ${TEMP_C}°C (feels like ${FEELS_LIKE_C}°C)"$'\n'
+    TOOLTIP+="├─ Humidity: ${HUMIDITY}%"$'\n'
+    TOOLTIP+="└─ Wind: ${WIND_SPEED} km/h at ${WIND_DIR}°"$'\n\n'
 
-        TOOLTIP+="🌡️ Current Conditions"$'\n'
-        TOOLTIP+="├─ Temperature: ${TEMP_C}°C (feels like ${FEELS_LIKE_C}°C)"$'\n'
-        TOOLTIP+="├─ Humidity: ${HUMIDITY}%"$'\n'
-        TOOLTIP+="└─ Wind: ${WIND_SPEED} km/h at ${WIND_DIR}°"$'\n\n'
+    # Add 3-day forecast (single jq call; pass noon "12:00" so daily icons are always daytime)
+    TOOLTIP+="📅 3-Day Forecast"$'\n'
+    local i=0 DAY_DATE DAY_MAX DAY_MIN DAY_CODE DAY_DESC DAY_ICON_DATA DAY_ICON DAY_NAME
+    while IFS='|' read -r DAY_DATE DAY_MAX DAY_MIN DAY_CODE; do
+        DAY_DESC=$(get_weather_description "$DAY_CODE")
+        DAY_ICON_DATA=$(get_weather_icon_and_color "$DAY_CODE" "12:00")
+        IFS='|' read -r DAY_ICON _ <<< "$DAY_ICON_DATA"
 
-        # Add 3-day forecast
-        TOOLTIP+="📅 3-Day Forecast"$'\n'
-        for i in 0 1 2; do
-            DAY_DATE=$(echo "$weather_data" | jq -r ".daily.time[$i] // \"N/A\"")
-            DAY_MAX=$(echo "$weather_data" | jq -r ".daily.temperature_2m_max[$i] // \"N/A\"")
-            DAY_MIN=$(echo "$weather_data" | jq -r ".daily.temperature_2m_min[$i] // \"N/A\"")
-            DAY_CODE=$(echo "$weather_data" | jq -r ".daily.weather_code[$i] // \"0\"")
-            DAY_DESC=$(get_weather_description "$DAY_CODE")
+        if [[ "$DAY_DATE" != "N/A" ]]; then
+            DAY_NAME=$(date -d "$DAY_DATE" "+%a %b %d" 2>/dev/null || echo "$DAY_DATE")
+        else
+            DAY_NAME="N/A"
+        fi
 
-            DAY_ICON_DATA=$(get_weather_icon_and_color "$DAY_CODE")
-            IFS='|' read -r DAY_ICON _ <<< "$DAY_ICON_DATA"
+        if (( i == 2 )); then
+            TOOLTIP+="└─ ${DAY_NAME}: ${DAY_ICON} ${DAY_MIN}°C - ${DAY_MAX}°C  ${DAY_DESC}"
+        else
+            TOOLTIP+="├─ ${DAY_NAME}: ${DAY_ICON} ${DAY_MIN}°C - ${DAY_MAX}°C  ${DAY_DESC}"$'\n'
+        fi
+        i=$((i + 1))
+    done < <(jq -r '
+        [range(0; 3) as $i |
+            [
+                (.daily.time[$i] // "N/A"),
+                (.daily.temperature_2m_max[$i] // "N/A"),
+                (.daily.temperature_2m_min[$i] // "N/A"),
+                (.daily.weather_code[$i] // 0)
+            ] | map(tostring) | join("|")
+        ] | .[]
+    ' <<< "$WEATHER_DATA")
 
-            # Format date nicely
-            if [[ "$DAY_DATE" != "N/A" ]]; then
-                DAY_NAME=$(date -d "$DAY_DATE" "+%a %b %d" 2>/dev/null || echo "$DAY_DATE")
-            else
-                DAY_NAME="N/A"
-            fi
+    TOOLTIP+=$'\n\n'"🖱️ Actions"$'\n'
+    TOOLTIP+="└─ Click to view detailed weather"
 
-            if (( i == 2 )); then
-                TOOLTIP+="└─ ${DAY_NAME}: ${DAY_ICON} ${DAY_MIN}°C - ${DAY_MAX}°C  ${DAY_DESC}"
-            else
-                TOOLTIP+="├─ ${DAY_NAME}: ${DAY_ICON} ${DAY_MIN}°C - ${DAY_MAX}°C  ${DAY_DESC}"$'\n'
-            fi
-        done
-
-        TOOLTIP+=$'\n\n'"🖱️ Actions"$'\n'
-        TOOLTIP+="└─ Click to view detailed weather"
-
-        # Output JSON for waybar
-        echo "{\"text\":$(wb_json_escape "${DISPLAY_TEXT}"),\"tooltip\":$(wb_json_escape "${TOOLTIP}"),\"class\":$(wb_json_escape "normal")}"
-    else
-        # Fallback if jq is not available or data is invalid
-        echo '{"text":"⚠️","tooltip":"Unable to parse weather data. Install jq for full functionality.","class":"error"}'
-    fi
+    # Output JSON for waybar
+    echo "{\"text\":$(wb_json_escape "${DISPLAY_TEXT}"),\"tooltip\":$(wb_json_escape "${TOOLTIP}"),\"class\":$(wb_json_escape "normal")}"
 }
 
 main "$@"
