@@ -11,6 +11,9 @@ Item {
     required property var bookmarks
     required property var processes
     required property var themes
+    // Live OmniMenu still assigns this. Optional so the repo shell, which
+    // no longer has an Ollama chat object, can instantiate the list.
+    property var ollamaChat: null
 
     property alias list: resultList
 
