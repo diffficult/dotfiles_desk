@@ -168,11 +168,14 @@ fi
 # Path-affecting initializers — order matters: the last one prepending to PATH
 # wins lookup precedence, so these stay grouped before the final dedup.
 
+# Blood toolchain — installed under XDG data dir (not ~/.blood).
+case ":$PATH:" in *":$HOME/.local/share/blood/bin:"*) ;; *) export PATH="$HOME/.local/share/blood/bin:$PATH" ;; esac
+
 # X-cmd — boot up x-cmd (adds its portable tool bins to PATH).
 [ ! -f "$HOME/.x-cmd.root/X" ] || . "$HOME/.x-cmd.root/X"
 
-# opencode — standalone install; precedes mise activation so mise stays first.
-export PATH=/home/rx/.opencode/bin:$PATH
+# used by opencode install not managed by mise
+# export PATH=/home/rx/.opencode/bin:$PATH
 
 # mise-en-place — manages global tool versions; activated LAST so its paths
 # stay at the front of PATH and shadow any other installs.
