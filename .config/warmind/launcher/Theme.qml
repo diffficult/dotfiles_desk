@@ -219,6 +219,28 @@ Item {
     readonly property color muted:  sumi
     readonly property color accent: seal
     readonly property color warn:   currentScheme.warn
+
+    // Severity ramp for consumed quotas/credits from Catppuccin Mocha
+    // (peach is Catppuccin's orange).
+    readonly property color usageGreen:  "#a6e3a1"
+    readonly property color usageYellow: "#f9e2af"
+    readonly property color usageOrange: "#fab387"
+    readonly property color usageRed:    "#f38ba8"
+
+    // percent is the share consumed, 0-100. Boundaries keep the existing
+    // alarm point at 90 and put orange at 70, adding yellow at 50.
+    function usageColor(percent) {
+        const p = Number(percent);
+        if (!isFinite(p))
+            return ink;
+        if (p >= 90)
+            return usageRed;
+        if (p >= 70)
+            return usageOrange;
+        if (p >= 50)
+            return usageYellow;
+        return usageGreen;
+    }
     readonly property color sep:    Qt.rgba(bgHighColor.r, bgHighColor.g, bgHighColor.b, 0.36)
     readonly property color rowHi:  Qt.rgba(bgHighColor.r, bgHighColor.g, bgHighColor.b, 0.14)
     readonly property color rowSel: Qt.rgba(seal.r, seal.g, seal.b, 0.22)

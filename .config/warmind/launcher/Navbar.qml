@@ -24,6 +24,11 @@ Item {
     readonly property color muted:   theme.muted
     readonly property color accent:  theme.accent
     readonly property color warn:    theme.warn
+    readonly property color usageGreen:  theme.usageGreen
+    readonly property color usageYellow: theme.usageYellow
+    readonly property color usageOrange: theme.usageOrange
+    readonly property color usageRed:    theme.usageRed
+    function usageColor(percent) { return theme.usageColor(percent); }
     readonly property color sep:     theme.sep
     readonly property color rowHi:   theme.rowHi
     readonly property color rowSel:  theme.rowSel
